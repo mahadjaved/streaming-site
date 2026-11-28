@@ -708,7 +708,15 @@
     </div>
 
     <script>
+        // ------------------------------------------------------------------
+        // Stream provider: StreamFree (https://strmfree.pk/api)
+        //   GET /api/v1/streams                     -> { count, streams: [...] }
+        //   GET /api/v1/sources/{stream_key}        -> { stream_key, sources: [{ quality, url, live }] }
+        // ------------------------------------------------------------------
+        const STREAM_API_BASE = 'https://strmfree.pk/api/v1';
+
         let matchStreamsCache = {};
+        let matchSourcesFetchedAt = {};
         let activeMatchIds = { football: null, cricket: null };
 
         let previousPayloadHashes = {
@@ -716,6 +724,150 @@
             fifa: null,
             f1: null
         };
+
+        function apiUrl(path) {
+            return `${STREAM_API_BASE}${path}${path.includes('?') ? '&' : '?'}t=${Date.now()}`;
+        }
+
+        function qualityRank(quality) {
+            return ({ '4K': 4, 'FHD': 3, 'HD': 2, 'SD': 1 })[(quality || '').toUpperCase()] || 0;
+        }
+
+        // The player iframe starts on about:blank; location.origin is used so this holds on any host.
+        function isPlayerIdle() {
+            const player = document.getElementById('live-stream');
+            if (!player) return false;
+            return !player.src || player.src === 'about:blank' || player.src === window.location.origin + '/about:blank';
+        }
+
+        // The API returns "soccer" for association football; the dashboard calls it "football".
+        // American football gets its own bucket so it never lands in the soccer panel.
+        function streamFamily(stream) {
+            const category = (stream.category || '').toLowerCase();
+            const league = (stream.league || '').toLowerCase();
+
+            if (category === 'racing') {
+                return 'f1';
+            }
+            if (category === 'soccer') {
+                return 'football';
+            }
+            if (category === 'football') {
+                return /nfl|ncaa|college/.test(league) ? 'football-us' : 'football';
+            }
+            return category;
+        }
+
+        // Flattens the provider payload into the shape the UI already uses:
+        // a list of { embedUrl, quality, hd, language, name } sources per match.
+        function buildStreamSources(stream) {
+            const entries = [];
+
+            const candidates = [
+                { quality: 'FHD', url: stream.iframe, live: true },
+                ...(stream.additional_sources || [])
+            ];
+
+            candidates.forEach(source => {
+                if (!source || !source.url || source.live === false) return;
+                if (entries.some(entry => entry.embedUrl === source.url)) return;
+
+                entries.push({
+                    embedUrl: source.url,
+                    quality: (source.quality || 'HD').toUpperCase(),
+                    hd: qualityRank(source.quality),
+                    language: 'Unknown',
+                    name: source.quality || ''
+                });
+            });
+
+            return entries.sort((a, b) => b.hd - a.hd);
+        }
+
+        // Converts provider streams into the match objects the dashboard renders.
+        function normalizeStreams(streams) {
+            return (streams || [])
+                .map(stream => {
+                    const sources = buildStreamSources(stream);
+
+                    return {
+                        id: stream.stream_key || stream.id,
+                        title: stream.name || stream.stream_key,
+                        category: streamFamily(stream),
+                        providerCategory: stream.category || '',
+                        league: stream.league || '',
+                        timestamp: (stream.match_timestamp || 0) * 1000,
+                        thumbnail: stream.thumbnail_url || '',
+                        viewers: stream.viewers || 0,
+                        sources
+                    };
+                })
+                .filter(match => match.sources.length > 0);
+        }
+
+        // Provider asks clients to cache: the match list is reused across scheduled refreshes
+        // and page loads instead of being re-fetched on every poll.
+        const STREAM_LIST_TTL_MS = 90 * 1000;
+        const MATCH_SOURCES_TTL_MS = 90 * 1000;
+
+        function readStreamListCache() {
+            try {
+                const cached = JSON.parse(localStorage.getItem('strmfree_stream_list_v1') || 'null');
+                if (cached && Array.isArray(cached.streams) && Date.now() - cached.fetchedAt < STREAM_LIST_TTL_MS) {
+                    return cached;
+                }
+            } catch (err) {
+                console.error(err);
+            }
+            return null;
+        }
+
+        async function fetchStreamList() {
+            const cached = readStreamListCache();
+            if (cached) return cached;
+
+            const res = await fetch(apiUrl('/streams'));
+            if (!res.ok) throw new Error(`Stream API responded with ${res.status}`);
+
+            const data = await res.json();
+            const streams = Array.isArray(data.streams) ? data.streams : [];
+
+            try {
+                localStorage.setItem('strmfree_stream_list_v1', JSON.stringify({ fetchedAt: Date.now(), streams }));
+            } catch (err) {
+                console.error(err);
+            }
+
+            return { streams, fetchedAt: Date.now() };
+        }
+
+        // Re-polls a single stream_key for its freshest source list (used when a match is picked).
+        async function refreshStreamSources(matchId) {
+            try {
+                const res = await fetch(apiUrl(`/sources/${encodeURIComponent(matchId)}`));
+                if (!res.ok) return null;
+
+                const data = await res.json();
+                const sources = (data.sources || [])
+                    .filter(source => source && source.url && source.live !== false)
+                    .map(source => ({
+                        embedUrl: source.url,
+                        quality: (source.quality || 'HD').toUpperCase(),
+                        hd: qualityRank(source.quality),
+                        language: 'Unknown',
+                        name: source.quality || ''
+                    }))
+                    .sort((a, b) => b.hd - a.hd);
+
+                if (sources.length === 0) return null;
+
+                matchSourcesFetchedAt[matchId] = Date.now();
+                return sources;
+            } catch (err) {
+                console.error(err);
+                return null;
+            }
+        }
 
         function syncWidgetStateFromStorage() {
             const defaults = { 'fifa-widget': 'show', 'f1-widget': 'show' };
@@ -829,6 +981,16 @@
             activeMatchIds[sectionType] = matchId;
             if (panel) panel.classList.add('expanded');
             updateMultiStreams(sectionType, maxButtons);
+
+            if (Date.now() - (matchSourcesFetchedAt[matchId] || 0) < MATCH_SOURCES_TTL_MS) return;
+
+            refreshStreamSources(matchId).then(sources => {
+                if (!sources) return;
+                matchStreamsCache[matchId] = sources;
+                if (activeMatchIds[sectionType] === matchId) {
+                    updateMultiStreams(sectionType, maxButtons);
+                }
+            });
         }
 
         function updateMultiStreams(sectionType, maxButtons) {
@@ -861,13 +1023,10 @@
                     btn.disabled = false;
                     btn.dataset.url = streamData.embedUrl;
                     
-                    if (sectionType === 'football') {
-                        btn.innerText = i <= 2 ? `Stream ${i} (FHD)` : i <= 4 ? `Stream ${i} (Backup ${i-2})` : `Stream ${i} (Low Quality)`;
-                    } else {
-                        btn.innerText = i === 1 ? 'Stream 1 (HD)' : i === 2 ? 'Stream 2 (Backup)' : 'Stream 3 (Low Quality)';
-                    }
-                    
-                    if (i === 1 && (!document.getElementById('live-stream').src || document.getElementById('live-stream').src === window.location.href + "about:blank")) {
+                    const quality = streamData.quality || 'HD';
+                    btn.innerText = i === 1 ? `Stream 1 (${quality})` : `Stream ${i} (${quality} Backup)`;
+
+                    if (i === 1 && isPlayerIdle()) {
                         switchStream(streamData.embedUrl, btn, sectionType);
                     }
                 } else {
@@ -895,137 +1054,67 @@
 function initLiveStreams() {
     const statusText = document.getElementById('match-status-text');
 
-    fetch('https://streamed.pk/api/matches/live?t=' + new Date().getTime())
-        .then(res => res.json())
-        .then(matches => {
+    fetchStreamList()
+        .then(({ streams, fetchedAt }) => {
+            const matches = normalizeStreams(streams);
+
             const currentHash = generateDataHash(matches);
             if (previousPayloadHashes.streams === currentHash) {
-                return; 
+                return;
             }
             previousPayloadHashes.streams = currentHash;
 
-            statusText.innerText = "Streams only work when there's a live active match.";
+            if (statusText) statusText.innerText = "Streams only work when there's a live active match.";
 
-            const footballMatches = matches.filter(m => {
-                const cat = (m.category || '').toLowerCase();
-                const title = (m.title || '').toLowerCase();
-                return cat === 'football' || 
-                       cat === 'soccer' || 
-                       cat === 'euro' ||
-                       ((title.includes('vs') || title.includes(' fc ')) && (cat.includes('cup') || cat.includes('football') || cat.includes('soccer')));
-            });
+            const footballMatches = matches.filter(m => m.category === 'football');
+            const f1Matches = matches.filter(m => m.category === 'f1');
+            const cricketMatches = matches.filter(m => m.category === 'cricket');
 
-            const f1Matches = matches.filter(m => 
-                m.category === 'f1' || 
-                m.category === 'formula1' || 
-                (m.title || '').toLowerCase().includes('grand prix')
-            );
-
-            const cricketMatches = matches.filter(m => {
-                const cat = (m.category || '').toLowerCase();
-                const title = (m.title || '').toLowerCase();
-                if (title.includes('maroons') || title.includes('blues') || title.includes('nrl') || title.includes('rugby') || title.includes('origin')) {
-                    return false;
-                }
-                const isExplicitCricket = (cat === 'cricket' || title.includes('cricket') || title.includes('willow'));
-                const isCricketKeywords = title.includes('pakw') || title.includes('indw') || 
-                                          title.includes('odi') || title.includes('test') || 
-                                          title.includes('t20') || title.includes('t10') ||
-                                          title.includes('ipl') || title.includes('psl');
-                const isVersusFormat = title.includes('vs') && (
-                    title.includes('india') || title.includes('afg') || title.includes('eng') || 
-                    title.includes('nz') || title.includes('pak') || title.includes('aus') || 
-                    title.includes('ban') || title.includes('sl') || title.includes('wi') || 
-                    title.includes('sa') || title.includes('zealand') || title.includes('england') ||
-                    title.includes('afghanistan')
-                );
-                return isExplicitCricket || isCricketKeywords || isVersusFormat;
+            // Sources ship with the list response, so the cache is warm before anything renders.
+            matches.forEach(match => {
+                matchStreamsCache[match.id] = match.sources;
+                matchSourcesFetchedAt[match.id] = fetchedAt;
             });
 
             function processSection(matchList, containerId, sectionType, maxButtons) {
                 const containerEl = document.getElementById(containerId);
                 if (!containerEl) return;
-                
-                containerEl.innerHTML = '';
 
-                if (sectionType === 'cricket') {
-                    const willowBtn = document.createElement('button');
-                    willowBtn.className = 'match-toggle-btn willow-special-btn';
-                    willowBtn.dataset.id = 'always-on-willow';
-                    willowBtn.innerHTML = `<span class="status-dot"></span> Willow by Cricbuz`;
-                    willowBtn.onclick = () => {
-                        const matchingLiveWillow = matches.find(m => (m.title || '').toLowerCase().includes('willow'));
-                        if (matchingLiveWillow && matchStreamsCache[matchingLiveWillow.id]) {
-                            handleMatchSelection(matchingLiveWillow.id, 'cricket', maxButtons);
-                        } else {
-                            switchStream('https://embed.st/embed/admin/admin-willow-cricket/1', willowBtn, 'cricket');
-                            const panel = document.getElementById('cricket-panel');
-                            if (panel) panel.classList.add('expanded');
-                        }
-                        containerEl.querySelectorAll('.match-toggle-btn').forEach(b => b.classList.remove('active'));
-                        willowBtn.classList.add('active');
-                    };
-                    containerEl.appendChild(willowBtn);
-                }
-                
-                if (matchList.length === 0 && sectionType !== 'cricket') {
+                const panel = document.getElementById(`${sectionType}-panel`);
+
+                if (matchList.length === 0) {
                     containerEl.innerHTML = `<div class="no-matches-msg">No active ${sectionType} matches detected.</div>`;
-                    const panel = document.getElementById(`${sectionType}-panel`);
                     if (panel) panel.classList.remove('expanded');
                     return;
                 }
 
-                const currentActiveBtn = containerEl.querySelector('.match-toggle-btn.active');
-                const currentActiveId = currentActiveBtn ? currentActiveBtn.dataset.id : null;
-                let matchStillExists = false;
+                const previousActiveId = activeMatchIds[sectionType];
+                const renderedIds = Array.from(containerEl.querySelectorAll('.match-toggle-btn')).map(btn => btn.dataset.id);
+                const needsRebuild = !(renderedIds.length === matchList.length && renderedIds.every((id, i) => id === matchList[i].id));
 
-                matchList.forEach((match) => {
-                    if((match.title || '').toLowerCase().includes('willow') && sectionType === 'cricket') {
-                        if (match.sources && match.sources.length > 0) {
-                            fetch(`https://streamed.pk/api/stream/${match.sources[0].source}/${match.sources[0].id}?t=` + new Date().getTime())
-                                .then(res => res.json())
-                                .then(streams => {
-                                    matchStreamsCache[match.id] = streams;
-                                });
-                        }
-                        return;
-                    }
+                if (needsRebuild) {
+                    containerEl.innerHTML = '';
 
-                    const btn = document.createElement('button');
-                    btn.className = 'match-toggle-btn';
-                    btn.dataset.id = match.id;
-                    btn.innerHTML = `<span class="status-dot"></span> ${match.title}`;
-                    
-                    if (match.id === currentActiveId) {
-                        btn.classList.add('active');
-                        matchStillExists = true;
-                    }
+                    matchList.forEach((match) => {
+                        const btn = document.createElement('button');
+                        btn.className = 'match-toggle-btn';
+                        btn.dataset.id = match.id;
+                        btn.innerHTML = `<span class="status-dot"></span> ${match.title}`;
+                        btn.onclick = () => handleMatchSelection(match.id, sectionType, maxButtons);
+                        containerEl.appendChild(btn);
+                    });
+                }
 
-                    btn.onclick = () => handleMatchSelection(match.id, sectionType, maxButtons);
-                    containerEl.appendChild(btn);
+                const activeStillListed = previousActiveId && matchList.some(match => match.id === previousActiveId);
 
-                    if (match.sources && match.sources.length > 0) {
-                        fetch(`https://streamed.pk/api/stream/${match.sources[0].source}/${match.sources[0].id}?t=` + new Date().getTime())
-                            .then(res => res.json())
-                            .then(streams => {
-                                matchStreamsCache[match.id] = streams.sort((a, b) => {
-                                    if (a.hd !== b.hd) return b.hd - a.hd;
-                                    if (a.language === 'English' && b.language !== 'English') return -1;
-                                    return 0;
-                                });
-
-                                if (match.id === activeMatchIds[sectionType]) {
-                                    updateMultiStreams(sectionType, maxButtons);
-                                }
-                            })
-                            .catch(err => console.error(err));
-                    }
+                containerEl.querySelectorAll('.match-toggle-btn').forEach(btn => {
+                    btn.classList.toggle('active', activeStillListed ? btn.dataset.id === previousActiveId : false);
                 });
 
-                if (!matchStillExists && matchList.length > 0) {
-                    if (sectionType !== 'cricket') {
-                        handleMatchSelection(matchList[0].id, sectionType, maxButtons);
-                    }
+                if (activeStillListed) {
+                    updateMultiStreams(sectionType, maxButtons);
+                } else {
+                    handleMatchSelection(matchList[0].id, sectionType, maxButtons);
                 }
             }
 
@@ -1034,52 +1123,39 @@ function initLiveStreams() {
 
             const container = document.getElementById('f1-container');
             if (container) {
+                const f1Signature = f1Matches.map(match => match.id).join('|');
+
                 if (f1Matches.length === 0) {
+                    container.dataset.signature = '';
                     container.innerHTML = '<div class="no-matches-msg">No active races detected.</div>';
-                } else {
-                    container.innerHTML = ''; 
-                    f1Matches.forEach((match) => {
-                        if (match.sources && match.sources.length > 0) {
-                            fetch(`https://streamed.pk/api/stream/${match.sources[0].source}/${match.sources[0].id}?t=` + new Date().getTime())
-                                .then(res => res.json())
-                                .then(streams => {
-                                    if (streams.length > 0) {
-                                        const sorted = streams.sort((a, b) => {
-                                            if (a.hd !== b.hd) return b.hd - a.hd;
-                                            if (a.language === 'English' && b.language !== 'English') return -1;
-                                            return 0;
-                                        });
+                } else if (container.dataset.signature !== f1Signature) {
+                    container.dataset.signature = f1Signature;
+                    container.innerHTML = '';
 
-                                        sorted.forEach((stream, index) => {
-                                            const btn = document.createElement('button');
-                                            btn.className = 'stream-btn';
-                                            btn.dataset.url = stream.embedUrl;
-                                            
-                                            let label = "Stream " + (index + 1);
-                                            if (stream.name && stream.name.trim() !== "") {
-                                                label = stream.name;
-                                            } else if (stream.language && stream.language !== "Unknown") {
-                                                label = stream.language;
-                                            }
+                    let autoplayPending = isPlayerIdle();
 
-                                            if (index === sorted.length - 1 && sorted.length > 1) {
-                                                btn.innerText = "Low Quality Stream";
-                                            } else {
-                                                btn.innerText = label;
-                                            }
+                    f1Matches
+                        .slice()
+                        .sort((a, b) => a.timestamp - b.timestamp)
+                        .forEach((match) => {
+                            match.sources.forEach((source, index) => {
+                                const btn = document.createElement('button');
+                                btn.className = 'stream-btn';
+                                btn.dataset.id = `${match.id}-${index}`;
+                                btn.dataset.url = source.embedUrl;
+                                btn.innerText = match.sources.length > 1
+                                    ? `${match.title} (${source.quality})`
+                                    : match.title;
 
-                                            btn.onclick = () => switchStream(stream.embedUrl, btn, 'f1');
-                                            container.appendChild(btn);
+                                btn.onclick = () => switchStream(source.embedUrl, btn, 'f1');
+                                container.appendChild(btn);
 
-                                            if (index === 0 && (!document.getElementById('live-stream').src || document.getElementById('live-stream').src === window.location.href + "about:blank")) {
-                                                switchStream(stream.embedUrl, btn, 'f1');
-                                            }
-                                        });
-                                    }
-                                })
-                                .catch(err => console.error(err));
-                        }
-                    });
+                                if (autoplayPending) {
+                                    autoplayPending = false;
+                                    switchStream(source.embedUrl, btn, 'f1');
+                                }
+                            });
+                        });
                 }
             }
         })
