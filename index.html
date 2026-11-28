@@ -12,12 +12,6 @@
     <style>
       @import url('https://fonts.googleapis.com/css2?family=Inter+Tight:ital,wght@0,100..900;1,100..900&family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&family=Space+Grotesk:wght@300..700&display=swap');
 
-      :root {
-          --ambient-glow-1: #1a1a1a;
-          --ambient-glow-2: #2d2d2d;
-          --ambient-glow-3: #111111;
-      }
-
       html, body {
           height: 100%;
           margin: 0;
@@ -234,49 +228,103 @@
           box-shadow: 0 8px 32px rgba(206, 245, 238, 0.06), 0 0 12px rgba(206, 245, 238, 0.03);
       }
 
+      /* Live ambient lighting: colours are sampled from the stream and fed in as
+         --ambient-left / --ambient-center / --ambient-right / --ambient-accent. */
       .ambient-glow-wrapper {
           position: relative;
+          isolation: isolate;
+          --ambient-left: #232a30;
+          --ambient-center: #1a1f24;
+          --ambient-right: #232a30;
+          --ambient-accent: #7f8c99;
+          --ambient-opacity: 0.55;
           border-radius: 12px;
           padding: 3px;
           background: linear-gradient(135deg, rgba(255, 255, 255, 0.05), rgba(0, 0, 0, 0.6));
-          transition: all 0.8s cubic-bezier(0.25, 1, 0.5, 1);
       }
 
+      /* Luminous field spilling out from behind the player. */
+      .ambient-field {
+          position: absolute;
+          inset: -46px -70px;
+          z-index: -1;
+          pointer-events: none;
+          border-radius: 70px;
+          background:
+              radial-gradient(60% 55% at 18% 22%, var(--ambient-left) 0%, transparent 62%),
+              radial-gradient(70% 65% at 50% 50%, var(--ambient-center) 0%, transparent 68%),
+              radial-gradient(60% 55% at 82% 78%, var(--ambient-right) 0%, transparent 62%);
+          filter: blur(52px) saturate(155%);
+          opacity: var(--ambient-opacity);
+          transform: scale(1);
+          animation: ambientFieldDrift 22s ease-in-out infinite alternate;
+          transition: opacity 1.4s ease;
+          will-change: transform;
+      }
+
+      .ambient-field::after {
+          content: '';
+          position: absolute;
+          inset: 0;
+          border-radius: inherit;
+          background: radial-gradient(48% 42% at 50% 50%, var(--ambient-accent) 0%, transparent 72%);
+          opacity: 0.45;
+          filter: blur(18px);
+          animation: ambientAccentPulse 9s ease-in-out infinite alternate;
+      }
+
+      @keyframes ambientFieldDrift {
+          0%   { transform: translate3d(-2.5%, -1.5%, 0) scale(1.02); }
+          50%  { transform: translate3d(2%, 2.5%, 0) scale(1.05); }
+          100% { transform: translate3d(3%, -2%, 0) scale(1.03); }
+      }
+
+      @keyframes ambientAccentPulse {
+          0%   { opacity: 0.32; transform: scale(0.96); }
+          100% { opacity: 0.58; transform: scale(1.04); }
+      }
+
+      /* Sharp colour edge hugging the player, so the light reads as coming from it. */
       .ambient-glow-wrapper::before {
           content: '';
           position: absolute;
-          top: -15px;
-          left: -15px;
-          right: -15px;
-          bottom: -15px;
+          inset: -4px;
           z-index: -1;
-          border-radius: 24px;
-          background:
-              radial-gradient(circle at 20% 30%, var(--ambient-glow-1) 0%, transparent 50%),
-              radial-gradient(circle at 80% 70%, var(--ambient-glow-2) 0%, transparent 50%),
-              radial-gradient(circle at 50% 50%, var(--ambient-glow-3) 0%, transparent 60%);
-          background-size: 180% 180%;
-          filter: blur(40px);
-          opacity: 0.75;
-          animation: reactiveFluidMesh 9s ease infinite;
-          transition: background 1.2s cubic-bezier(0.25, 0.8, 0.25, 1);
+          pointer-events: none;
+          border-radius: 16px;
+          background: linear-gradient(120deg,
+              var(--ambient-left) 0%,
+              var(--ambient-center) 42%,
+              var(--ambient-right) 78%,
+              var(--ambient-accent) 100%);
+          filter: blur(16px) saturate(180%);
+          opacity: calc(var(--ambient-opacity) * 0.95);
+          transition: opacity 1.4s ease;
       }
 
-      @keyframes reactiveFluidMesh {
-          0% { background-position: 0% 50%; }
-          32% { background-position: 70% 20%; }
-          65% { background-position: 100% 70%; }
-          100% { background-position: 0% 50%; }
+      /* Ambient light only exists while a stream is actually loaded. */
+      .ambient-glow-wrapper:not(.ambient-live) .ambient-field,
+      .ambient-glow-wrapper:not(.ambient-live)::before {
+          opacity: 0 !important;
+          animation-play-state: paused !important;
       }
 
       .video-container {
           position: relative;
+          z-index: 0;
           padding-bottom: 56.25%;
           height: 0;
           overflow: hidden;
           background: #111111;
           border-radius: 10px;
           box-shadow: 0 10px 40px rgba(0,0,0,0.95);
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+          .ambient-field,
+          .ambient-field::after {
+              animation: none;
+          }
       }
 
       .video-container iframe {
@@ -605,6 +653,7 @@
             <div class="media-stack">
                 <div class="player-column">
                     <div id="glow-wrapper" class="ambient-glow-wrapper">
+                        <div class="ambient-field" aria-hidden="true"></div>
                         <div class="video-container">
                             <div class="player-placeholder">
                                 <svg viewBox="0 0 24 24">
@@ -717,6 +766,7 @@
 
         let matchStreamsCache = {};
         let matchSourcesFetchedAt = {};
+        let matchRegistry = {};
         let activeMatchIds = { football: null, cricket: null };
 
         let previousPayloadHashes = {
@@ -738,6 +788,713 @@
             const player = document.getElementById('live-stream');
             if (!player) return false;
             return !player.src || player.src === 'about:blank' || player.src === window.location.origin + '/about:blank';
+        }
+
+        // ------------------------------------------------------------------
+        // Live ambient lighting
+        //   Colours are sampled from the colour boards the StreamFree embeds publish
+        //   as <meta name="theme-color"> (they share the strmfree.st family with us),
+        //   then a same-origin proxy of the parsed page is sampled again through a
+        //   canvas so the exact live hue/luminance is known. Everything is smoothed
+        //   in OKLCH and written to CSS custom properties on the glow wrapper.
+        // ------------------------------------------------------------------
+        const AMBIENT_CONFIG = {
+            sampleIntervalMs: 5000,
+            frameIntervalMs: 1400,
+            settleMs: 5500,
+            lerp: 0.16,
+            ema: 0.42,
+            proxyWaitMs: 7000,
+            pendingWaitMs: 30000
+        };
+
+        const AMBIENT_PALETTES = {
+            football: ['#1c8c46', '#0f5c2e', '#3ecf6e'],
+            f1: ['#e02231', '#7a0b14', '#ff6b6b'],
+            cricket: ['#1f6fd0', '#0c3a72', '#4aa8ff'],
+            default: ['#5a6470', '#2f353c', '#8b97a5']
+        };
+
+        const ambientState = {
+            matchId: null,
+            label: '',
+            family: 'default',
+            palette: AMBIENT_PALETTES.default,
+            target: null,
+            current: null,
+            textVariant: {},
+            live: false,
+            vitality: 0.35,
+            colors: null,
+            textVariant: {},
+            requestId: 0,
+            sampleTimer: null,
+            frameTimer: null,
+            startedAt: 0
+        };
+
+        function clamp(value, min, max) {
+            return Math.min(max, Math.max(min, value));
+        }
+
+        // ---- colour space helpers -------------------------------------------
+        function srgbToLinear(channel) {
+            const c = channel / 255;
+            return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+        }
+
+        function linearToSrgb(channel) {
+            const c = clamp(channel, 0, 1);
+            return c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
+        }
+
+        function hexToRgb(hex) {
+            const clean = (hex || '').replace('#', '').trim();
+            const full = clean.length === 3 ? clean.split('').map(ch => ch + ch).join('') : clean;
+            if (!/^[0-9a-f]{6}$/i.test(full)) return null;
+            return {
+                r: parseInt(full.slice(0, 2), 16),
+                g: parseInt(full.slice(2, 4), 16),
+                b: parseInt(full.slice(4, 6), 16)
+            };
+        }
+
+        function rgbToHex({ r, g, b }) {
+            const part = value => clamp(Math.round(value), 0, 255).toString(16).padStart(2, '0');
+            return `#${part(r)}${part(g)}${part(b)}`;
+        }
+
+        function rgbToOklch(rgb) {
+            const r = srgbToLinear(rgb.r);
+            const g = srgbToLinear(rgb.g);
+            const b = srgbToLinear(rgb.b);
+
+            const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+            const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+            const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+
+            const L = 0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s;
+            const A = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s;
+            const B = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s;
+
+            return {
+                l: L,
+                c: Math.sqrt(A * A + B * B),
+                h: Math.atan2(B, A) * 180 / Math.PI
+            };
+        }
+
+        function oklchToRgb({ l: L, c: C, h: H }) {
+            const A = C * Math.cos(H * Math.PI / 180);
+            const B = C * Math.sin(H * Math.PI / 180);
+
+            const l = Math.pow(L + 0.3963377774 * A + 0.2158037573 * B, 3);
+            const m = Math.pow(L - 0.1055613458 * A - 0.0638541728 * B, 3);
+            const s = Math.pow(L - 0.0894841775 * A - 1.2914855480 * B, 3);
+
+            const linear = {
+                r: 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+                g: -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+                b: -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s
+            };
+
+            return {
+                valid: Object.values(linear).every(channel => channel >= -0.001 && channel <= 1.001),
+                r: linearToSrgb(linear.r) * 255,
+                g: linearToSrgb(linear.g) * 255,
+                b: linearToSrgb(linear.b) * 255
+            };
+        }
+
+        // Returns a displayable hex for an OKLCH colour, pulling chroma back into gamut if needed.
+        function oklchToHex(color) {
+            const target = { l: color.l, c: Math.max(0, color.c), h: color.h };
+            let candidate = oklchToRgb(target);
+
+            for (let step = 0; step < 24 && !candidate.valid; step++) {
+                target.c *= 0.92;
+                candidate = oklchToRgb(target);
+            }
+            return rgbToHex(candidate);
+        }
+
+        // Smallest signed hue delta in degrees.
+        function hueDelta(from, to) {
+            let delta = (to - from) % 360;
+            if (delta > 180) delta -= 360;
+            if (delta < -180) delta += 360;
+            return delta;
+        }
+
+        function hexToOklch(hex) {
+            const rgb = hexToRgb(hex);
+            return rgb ? rgbToOklch(rgb) : null;
+        }
+
+        // Hue of a pale/desaturated colour is noise; borrow the other swatches' hue instead.
+        function stabilizeHues(colors) {
+            const anchors = colors.filter(color => color && color.c >= 0.045);
+
+            return colors.map(color => {
+                if (!color) return null;
+
+                if (color.c < 0.045) {
+                    if (anchors.length === 0) return { l: color.l, c: color.c, h: 0 };
+
+                    const anchor = anchors
+                        .slice()
+                        .sort((a, b) => b.c - a.c)[0];
+                    return { l: color.l, c: color.c * 0.75, h: anchor.h };
+                }
+                return { l: color.l, c: color.c, h: color.h };
+            });
+        }
+
+        // Keeps the light readable on a #0a0a0a page: mid luminance, capped chroma.
+        function tuneGlow(color, chromaFloor = 0.055, chromaCeil = 0.2) {
+            return {
+                l: clamp(color.l, 0.42, 0.78),
+                c: clamp(color.c, chromaFloor, chromaCeil),
+                h: color.h
+            };
+        }
+
+        function mixOklch(a, b, amount) {
+            const t = clamp(amount, 0, 1);
+            return {
+                l: a.l + (b.l - a.l) * t,
+                c: a.c + (b.c - a.c) * t,
+                h: a.h + hueDelta(a.h, b.h) * t
+            };
+        }
+
+        // Team crests are the only per-match colour data the API exposes without a proxy,
+        // so they seed the fallback palette (live sampling still wins when available).
+        const crestPaletteCache = {};
+        const crestPalettePending = {};
+
+        function isEmbeddable(url) {
+            try {
+                const parsed = new URL(url, window.location.href);
+                return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+            } catch (err) {
+                return false;
+            }
+        }
+
+        // Dominant, saturated hues of a crest/badge image, ignoring transparent, near-black
+        // and near-white pixels so logos on white plates don't wash the palette out.
+        function extractPaletteColors(img) {
+            try {
+                const canvas = document.createElement('canvas');
+                canvas.width = 48;
+                canvas.height = 48;
+                const ctx = canvas.getContext('2d', { willReadFrequently: true });
+                if (!ctx) return [];
+
+                ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+
+                const buckets = new Map();
+                for (let i = 0; i < data.length; i += 4) {
+                    if (data[i + 3] < 200) continue;
+
+                    const color = rgbToOklch({ r: data[i], g: data[i + 1], b: data[i + 2] });
+                    if (color.l < 0.16 || color.l > 0.92 || color.c < 0.04) continue;
+
+                    const hue = ((color.h % 360) + 360) % 360;
+                    const bucket = Math.floor(hue / 30);
+                    const entry = buckets.get(bucket) || { r: 0, g: 0, b: 0, count: 0, chroma: 0 };
+                    entry.r += data[i];
+                    entry.g += data[i + 1];
+                    entry.b += data[i + 2];
+                    entry.count += 1;
+                    entry.chroma += color.c;
+                    buckets.set(bucket, entry);
+                }
+
+                const ranked = [...buckets.entries()]
+                    .map(([bucket, entry]) => ({
+                        bucket,
+                        score: entry.count * (entry.chroma / entry.count),
+                        hex: rgbToHex({ r: entry.r / entry.count, g: entry.g / entry.count, b: entry.b / entry.count })
+                    }))
+                    .sort((a, b) => b.score - a.score);
+
+                const picked = [];
+                ranked.forEach(candidate => {
+                    if (picked.length >= 2) return;
+                    if (picked.some(existing => Math.abs(existing.bucket - candidate.bucket) < 2)) return;
+                    picked.push(candidate);
+                });
+
+                return picked.map(entry => entry.hex);
+            } catch (err) {
+                return [];
+            }
+        }
+
+        function paletteFromCrests(match) {
+            const logos = [match && match.team1Logo, match && match.team2Logo].filter(Boolean);
+            if (logos.length === 0) return Promise.resolve(null);
+
+            const hexes = [];
+
+            return logos.reduce(
+                (chain, logo) => chain.then(() => loadImage(logo, 6000))
+                    .then(img => {
+                        if (!img) return;
+                        extractPaletteColors(img).forEach(hex => {
+                            const color = hexToOklch(hex);
+                            if (!color) return;
+                            if (hexes.some(existing => Math.abs(hueDelta(existing.h, color.h)) < 22)) return;
+                            hexes.push(color);
+                        });
+                    }),
+                Promise.resolve()
+            ).then(() => hexes.slice(0, 2).map(color => oklchToHex(tuneGlow(color))));
+        }
+
+        function ensureMatchPalette(match) {
+            if (!match) return Promise.resolve(null);
+            if (crestPaletteCache[match.id]) return Promise.resolve(crestPaletteCache[match.id]);
+
+            const logos = [match.team1Logo, match.team2Logo].filter(Boolean);
+            if (logos.length === 0) return Promise.resolve(null);
+
+            if (!crestPalettePending[match.id]) {
+                crestPalettePending[match.id] = paletteFromCrests(match)
+                    .then(hexes => {
+                        delete crestPalettePending[match.id];
+                        if (hexes && hexes.length > 0) crestPaletteCache[match.id] = hexes;
+                        return hexes && hexes.length > 0 ? hexes : null;
+                    })
+                    .catch(() => {
+                        delete crestPalettePending[match.id];
+                        return null;
+                    });
+            }
+            return crestPalettePending[match.id];
+        }
+
+        // ---- colour sources -------------------------------------------------
+        // Live streams get their palette from the stream; static per-sport hues are
+        // only a fallback for source lists that ship no usable colour at all.
+        function paletteFromMatch(match) {
+            if (!match) return AMBIENT_PALETTES.default;
+
+            const palette = Array.isArray(match.palette) ? match.palette.filter(Boolean) : [];
+            if (palette.length > 0) {
+                const tuned = palette.map(hex => {
+                    const color = hexToOklch(hex);
+                    return color ? tuneGlow(color) : null;
+                }).filter(Boolean);
+
+                if (tuned.length > 0) return tuned.map(color => oklchToHex(color));
+            }
+
+            return AMBIENT_PALETTES[match.category] || AMBIENT_PALETTES.default;
+        }
+
+        function ambientPaletteToOklch(hexList) {
+            const converted = hexList.map(hex => {
+                const color = hexToOklch(hex);
+                return color ? tuneGlow(color) : null;
+            }).filter(Boolean);
+
+            if (converted.length === 0) {
+                return AMBIENT_PALETTES.default.map(hex => tuneGlow(hexToOklch(hex)));
+            }
+            while (converted.length < 3) converted.push(converted[converted.length - 1]);
+            return converted;
+        }
+
+        // Builds the three glow positions from the stream palette (left, centre, right).
+        function ambientTargetFromPalette(hexList) {
+            const [first, second, third] = ambientPaletteToOklch(hexList);
+
+            return {
+                left: tuneGlow(first),
+                center: tuneGlow(mixOklch(tuneGlow(second), tuneGlow(first), 0.35)),
+                right: tuneGlow(third)
+            };
+        }
+
+        // Perceived colourfulness of the sampling area (grey pitch -> no coloured light).
+        function paletteVitality(colors) {
+            const active = colors.filter(Boolean);
+            if (active.length === 0) return 0;
+
+            const chroma = active.reduce((sum, color) => sum + color.c, 0) / active.length;
+            const spread = Math.max(...active.map(color => color.l)) - Math.min(...active.map(color => color.l));
+            return clamp(chroma / 0.11 * 0.75 + spread * 0.6, 0, 1);
+        }
+
+        // ---- stream discovery ------------------------------------------------
+        function extractEmbedSrc(html) {
+            const metaThemes = [];
+            const metaPattern = /<meta[^>]+(?:name|property)\s*=\s*["'](?:theme-color|msapplication-TileColor)["'][^>]*>/gi;
+            let metaMatch;
+
+            while ((metaMatch = metaPattern.exec(html))) {
+                const content = /content\s*=\s*["']([^"']+)["']/i.exec(metaMatch[0]);
+                if (content) metaThemes.push(content[1]);
+            }
+
+            const iframePattern = /<iframe[^>]+src\s*=\s*["']([^"']+)["']/i.exec(html);
+            const streamPattern = /(?:file|source|src|hls|url)\s*[:=]\s*["']([^"']*?\.m3u8[^"']*)["']/i.exec(html);
+            const videoPattern = /<video[^>]+src\s*=\s*["']([^"']+)["']/i.exec(html);
+            const creatorMatch = /"creator"\s*:\s*"([^"]+)"/i.exec(html);
+            const creator = creatorMatch ? creatorMatch[1].replace(/\\\//g, '/') : '';
+
+            // Same-site proxies (same Tailwind family as this dashboard) are sampled directly.
+            const proxied = creator && /^https?:\/\/(?:[^/]*\.)?strmfree\.(?:st|top|pk|link)\//i.test(creator)
+                ? creator
+                : null;
+
+            return {
+                metaThemes,
+                mediaUrl: (streamPattern && streamPattern[1]) || (videoPattern && videoPattern[1]) || proxied,
+                proxied
+            };
+        }
+
+        function proxiedUrl(url) {
+            try {
+                const target = new URL(url, window.location.href);
+                const sameHost = target.host === window.location.host && target.pathname.startsWith('/api/');
+                if (sameHost) return target.href;
+                return `${target.origin}/api/proxy?url=${encodeURIComponent(target.href)}`;
+            } catch (err) {
+                return null;
+            }
+        }
+
+        function loadImage(url, timeoutMs) {
+            return new Promise(resolve => {
+                const img = new Image();
+                let settled = false;
+
+                const finish = result => {
+                    if (settled) return;
+                    settled = true;
+                    clearTimeout(timer);
+                    img.onload = img.onerror = null;
+                    resolve(result);
+                };
+
+                const timer = setTimeout(() => finish(null), timeoutMs);
+                img.crossOrigin = 'anonymous';
+                img.decoding = 'async';
+                img.onload = () => finish(img);
+                img.onerror = () => finish(null);
+                img.src = url;
+            });
+        }
+
+        function buildHlsColorProxy(mediaUrl) {
+            try {
+                const target = new URL(mediaUrl, window.location.href);
+                target.pathname = `${target.pathname.replace(/index\.m3u8$/, '')}color.png`.replace(/\/{2,}/g, '/');
+                target.search = '';
+                return proxiedUrl(target.href);
+            } catch (err) {
+                return null;
+            }
+        }
+
+        // Samples the middle of the frame: pitch/court colours instead of scoreboards or overlays.
+        function sampleCanvas(img, boxes) {
+            try {
+                const canvas = document.createElement('canvas');
+                canvas.width = 96;
+                canvas.height = Math.max(24, Math.round(96 * (img.naturalHeight / img.naturalWidth || 0.5625)));
+
+                const ctx = canvas.getContext('2d', { willReadFrequently: true });
+                if (!ctx) return [];
+
+                ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+                return boxes.map(box => {
+                    const x = Math.floor(canvas.width * box.x);
+                    const y = Math.floor(canvas.height * box.y);
+                    const w = Math.max(2, Math.floor(canvas.width * box.w));
+                    const h = Math.max(2, Math.floor(canvas.height * box.h));
+                    const data = ctx.getImageData(x, y, w, h).data;
+
+                    let r = 0, g = 0, b = 0, count = 0;
+                    for (let i = 0; i < data.length; i += 4) {
+                        if (data[i + 3] < 200) continue;
+                        r += data[i];
+                        g += data[i + 1];
+                        b += data[i + 2];
+                        count++;
+                    }
+                    if (count === 0) return null;
+
+                    return rgbToOklch({ r: r / count, g: g / count, b: b / count });
+                }).filter(Boolean);
+            } catch (err) {
+                return [];
+            }
+        }
+
+        function sampleLiveColour(url, metaThemes) {
+            const proxied = proxiedUrl(url);
+            const target = loadImage(proxied || url, AMBIENT_CONFIG.proxyWaitMs);
+
+            return target.then(img => {
+                const bands = sampleCanvas(img, [
+                    { x: 0.03, y: 0.3, w: 0.28, h: 0.4 },
+                    { x: 0.36, y: 0.3, w: 0.28, h: 0.4 },
+                    { x: 0.69, y: 0.3, w: 0.28, h: 0.4 }
+                ]);
+
+                if (bands.length === 0) return { colors: [], vitality: 0, textVariant: {}, source: 'none' };
+
+                const vitality = paletteVitality(bands);
+                const accentSource = (metaThemes || [])
+                    .map(hex => hexToOklch(hex))
+                    .find(color => color && color.c > 0.05);
+
+                const accent = accentSource
+                    ? tuneGlow({ l: clamp(accentSource.l, 0.55, 0.8), c: accentSource.c, h: accentSource.h })
+                    : tuneGlow(mixOklch(bands[0], bands[1], 0.5), 0.08, 0.24);
+
+                const textVariant = {};
+                (metaThemes || []).forEach(hex => {
+                    const entry = srgbContrast(hex);
+                    if (entry) textVariant[hex] = entry;
+                });
+
+                return {
+                    colors: [...bands, accent],
+                    vitality,
+                    textVariant,
+                    source: 'frame'
+                };
+            });
+        }
+
+        function srgbContrast(hex) {
+            const rgb = hexToRgb(hex);
+            if (!rgb) return null;
+            const luminance = [rgb.r, rgb.g, rgb.b]
+                .map(srgbToLinear)
+                .reduce((sum, channel, index) => sum + channel * [0.2126, 0.7152, 0.0722][index], 0);
+            // Contrast against black (#0a0a0a-ish, which reads as luminance 0) or white (1).
+            const againstDark = (luminance + 0.05) / 0.05;
+            const againstLight = 1.05 / (luminance + 0.05);
+            return {
+                onDark: againstDark >= againstLight ? '#f4f7f8' : '#0b0e10',
+                ink: luminance < 0.34 ? '#f4f7f8' : '#0b0e10',
+                luminance
+            };
+        }
+
+        // Resolves the colour source for a stream: colour board -> parsed embed -> static fallback.
+        function resolveAmbientSource(match, embedUrl) {
+            const timeout = (promise, ms, fallback) => Promise.race([
+                promise.catch(() => fallback),
+                new Promise(resolve => setTimeout(() => resolve(fallback), ms))
+            ]);
+
+            const readEmbedPage = fetch(proxiedUrl(embedUrl) || embedUrl, { credentials: 'omit' })
+                .then(res => (res.ok ? res.text() : ''))
+                .then(html => extractEmbedSrc(html))
+                .catch(() => ({ metaThemes: [], mediaUrl: null, proxied: null }));
+
+            return timeout(readEmbedPage, AMBIENT_CONFIG.pendingWaitMs, { metaThemes: [], mediaUrl: null, proxied: null })
+                .then(embed => {
+                    const mediaUrls = [];
+                    if (embed.proxied) mediaUrls.push(embed.proxied);
+                    if (embed.mediaUrl) {
+                        mediaUrls.push(embed.mediaUrl);
+                        const hlsProxy = buildHlsColorProxy(embed.mediaUrl);
+                        if (hlsProxy) mediaUrls.push(hlsProxy);
+                    }
+
+                    const attempts = mediaUrls
+                        .map(url => () => sampleLiveColour(url, embed.metaThemes))
+                        .concat(embed.metaThemes.length > 0
+                            ? [() => Promise.resolve({
+                                colors: embed.metaThemes.map(hex => hexToOklch(hex)).filter(Boolean),
+                                vitality: 0.4,
+                                textVariant: embed.metaThemes.reduce((acc, hex) => {
+                                    const entry = srgbContrast(hex);
+                                    if (entry) acc[hex] = entry;
+                                    return acc;
+                                }, {}),
+                                source: 'meta'
+                            })]
+                            : []);
+
+                    const chain = attempts.reduce(
+                        (promise, attempt) => promise.then(result => (result && result.colors.length > 0 ? result : attempt())),
+                        Promise.resolve(null)
+                    );
+
+                    return timeout(chain, AMBIENT_CONFIG.proxyWaitMs + 1500, null);
+                })
+                .then(result => (result && result.colors.length > 0 ? result : null));
+        }
+
+        function fallbackAmbientSamples(match) {
+            const colors = ambientPaletteToOklch(paletteFromMatch(match));
+            return { colors, vitality: 0.35, textVariant: {}, source: 'palette' };
+        }
+
+        // Which match does the playing stream belong to? Used to pick its colours.
+        function resolveAmbientMatch(buttonElement) {
+            const taggedId = buttonElement && buttonElement.dataset.matchId;
+            if (taggedId && matchRegistry[taggedId]) return matchRegistry[taggedId];
+
+            const buttonId = buttonElement ? buttonElement.dataset.id : '';
+            if (buttonId) {
+                const direct = matchRegistry[buttonId];
+                if (direct) return direct;
+
+                // F1 buttons carry IDs like "skyf1-2" for source #2.
+                const base = Object.keys(matchRegistry).find(key => buttonId.startsWith(`${key}-`));
+                if (base) return matchRegistry[base];
+            }
+
+            const activeFootball = activeMatchIds.football && matchRegistry[activeMatchIds.football];
+            if (activeFootball && isPlayerShowingMatch(activeFootball)) return activeFootball;
+
+            const activeCricket = activeMatchIds.cricket && matchRegistry[activeMatchIds.cricket];
+            if (activeCricket && isPlayerShowingMatch(activeCricket)) return activeCricket;
+
+            return activeFootball || activeCricket || null;
+        }
+
+        function isPlayerShowingMatch(match) {
+            const sources = matchStreamsCache[match.id] || [];
+            const player = document.getElementById('live-stream');
+            return Boolean(player && sources.some(source => source.embedUrl === player.getAttribute('src')));
+        }
+
+        // ---- rendering ------------------------------------------------------
+        function writeAmbientVariables(target) {
+            const wrapper = document.getElementById('glow-wrapper');
+            if (!wrapper) return;
+
+            wrapper.style.setProperty('--ambient-left', oklchToHex(target.left));
+            wrapper.style.setProperty('--ambient-center', oklchToHex(target.center));
+            wrapper.style.setProperty('--ambient-right', oklchToHex(target.right));
+            wrapper.style.setProperty('--ambient-accent', oklchToHex(mixOklch(target.center, target.right, 0.5)));
+
+            const vitality = ambientState.vitality || 0;
+            wrapper.style.setProperty('--ambient-opacity', (0.34 + vitality * 0.34).toFixed(3));
+        }
+
+        function startAmbientEngine() {
+            if (ambientState.frameTimer) return;
+            ambientState.startedAt = Date.now();
+
+            ambientState.frameTimer = setInterval(() => {
+                if (!ambientState.target) return;
+
+                const settled = Date.now() - ambientState.startedAt > AMBIENT_CONFIG.settleMs;
+                const step = settled ? AMBIENT_CONFIG.ema : AMBIENT_CONFIG.lerp;
+
+                ambientState.current = ambientState.current || {
+                    left: ambientState.target.left,
+                    center: ambientState.target.center,
+                    right: ambientState.target.right
+                };
+
+                ['left', 'center', 'right'].forEach(key => {
+                    ambientState.current[key] = mixOklch(ambientState.current[key], ambientState.target[key], step);
+                });
+
+                writeAmbientVariables(ambientState.current);
+            }, AMBIENT_CONFIG.frameIntervalMs);
+        }
+
+        function resetAmbient(match, paletteHex) {
+            const colors = ambientPaletteToOklch(paletteHex);
+            ambientState.source = 'fallback';
+            ambientState.target = ambientTargetFromPalette(paletteHex);
+            ambientState.current = { ...ambientState.target };
+            ambientState.vitality = 0.35;
+            ambientState.colors = colors;
+            writeAmbientVariables(ambientState.current);
+        }
+
+        function setAmbientLive(isLive) {
+            const wrapper = document.getElementById('glow-wrapper');
+            if (!wrapper) return;
+            ambientState.live = isLive;
+            wrapper.classList.toggle('ambient-live', isLive);
+        }
+
+        function applyAmbientSamples(match, samples) {
+            if (!samples || samples.colors.length === 0) return;
+
+            const stabilized = stabilizeHues(samples.colors.slice(0, 3));
+            ambientState.colors = stabilized;
+            ambientState.vitality = samples.vitality;
+            ambientState.textVariant = { ...ambientState.textVariant, ...(samples.textVariant || {}) };
+
+            const [first, second, third] = stabilized;
+            ambientState.target = {
+                left: tuneGlow(first),
+                center: tuneGlow(second),
+                right: tuneGlow(third || mixOklch(first, second, 0.5))
+            };
+
+            ambientState.source = 'live';
+            startAmbientEngine();
+            setAmbientLive(true);
+        }
+
+        // Called on every stream switch; sampling stops as soon as another stream takes over.
+        function initAmbientLighting(match, embedUrl) {
+            const requestId = ++ambientState.requestId;
+
+            clearInterval(ambientState.sampleTimer);
+            ambientState.sampleTimer = null;
+
+            ambientState.matchId = match ? match.id : null;
+            ambientState.label = match ? (match.title || '') : '';
+            ambientState.family = match ? match.category : 'default';
+            ambientState.textVariant = {};
+
+            const knownPalette = paletteFromMatch(match);
+            resetAmbient(match, knownPalette);
+            startAmbientEngine();
+
+            // Crest colours refine the static fallback once the images decode.
+            ensureMatchPalette(match).then(hexes => {
+                if (!hexes || requestId !== ambientState.requestId) return;
+                if (ambientState.source === 'live') return;
+                resetAmbient(match, hexes);
+                startAmbientEngine();
+            });
+
+            if (!match || !embedUrl || !isEmbeddable(embedUrl)) {
+                setAmbientLive(false);
+                return;
+            }
+
+            // Light the player straight away (so the wrapper is live even before sampling),
+            // then let the sampled colours take over when they arrive.
+            setAmbientLive(true);
+
+            const sample = isEmbeddable(embedUrl) ? () => resolveAmbientSource(match, embedUrl) : () => Promise.resolve(null);
+
+            const runSample = () => {
+                sample().then(result => {
+                    if (requestId !== ambientState.requestId) return;
+                    if (result) {
+                        applyAmbientSamples(match, result);
+                    }
+                });
+            };
+
+            runSample();
+            ambientState.sampleTimer = setInterval(runSample, AMBIENT_CONFIG.sampleIntervalMs);
         }
 
         // The API returns "soccer" for association football; the dashboard calls it "football".
@@ -798,6 +1555,8 @@
                         league: stream.league || '',
                         timestamp: (stream.match_timestamp || 0) * 1000,
                         thumbnail: stream.thumbnail_url || '',
+                        team1Logo: (stream.team1 && stream.team1.logo) || '',
+                        team2Logo: (stream.team2 && stream.team2.logo) || '',
                         viewers: stream.viewers || 0,
                         sources
                     };
@@ -931,28 +1690,13 @@
         function switchStream(streamUrl, buttonElement, categoryType) {
             if(!streamUrl) return;
             const player = document.getElementById('live-stream');
-            const wrapper = document.getElementById('glow-wrapper');
             
             if (player) {
                 player.src = streamUrl;
                 player.style.backgroundColor = "#000000";
             }
-            
-            if (wrapper && categoryType) {
-                if (categoryType === 'football') {
-                    wrapper.style.setProperty('--ambient-glow-1', '#0c3818'); 
-                    wrapper.style.setProperty('--ambient-glow-2', '#1b5e20'); 
-                    wrapper.style.setProperty('--ambient-glow-3', '#051d0c'); 
-                } else if (categoryType === 'f1') {
-                    wrapper.style.setProperty('--ambient-glow-1', '#4a0d0d'); 
-                    wrapper.style.setProperty('--ambient-glow-2', '#d63031'); 
-                    wrapper.style.setProperty('--ambient-glow-3', '#1e0505'); 
-                } else if (categoryType === 'cricket') {
-                    wrapper.style.setProperty('--ambient-glow-1', '#0f2a4a'); 
-                    wrapper.style.setProperty('--ambient-glow-2', '#1e538c'); 
-                    wrapper.style.setProperty('--ambient-glow-3', '#051324'); 
-                }
-            }
+
+            initAmbientLighting(resolveAmbientMatch(buttonElement), streamUrl);
             
             if (buttonElement) {
                 const parentGroup = buttonElement.parentElement;
@@ -1022,6 +1766,7 @@
                 if (streamData) {
                     btn.disabled = false;
                     btn.dataset.url = streamData.embedUrl;
+                    btn.dataset.matchId = matchId;
                     
                     const quality = streamData.quality || 'HD';
                     btn.innerText = i === 1 ? `Stream 1 (${quality})` : `Stream ${i} (${quality} Backup)`;
@@ -1071,9 +1816,20 @@ function initLiveStreams() {
             const cricketMatches = matches.filter(m => m.category === 'cricket');
 
             // Sources ship with the list response, so the cache is warm before anything renders.
+            matchRegistry = {};
             matches.forEach(match => {
                 matchStreamsCache[match.id] = match.sources;
                 matchSourcesFetchedAt[match.id] = fetchedAt;
+                matchRegistry[match.id] = match;
+            });
+
+            // Warm crest-derived palettes for matches that are missing one.
+            matches.forEach(match => {
+                if (!Object.prototype.hasOwnProperty.call(match, 'palette')) {
+                    ensureMatchPalette(match).then(hexes => {
+                        if (hexes && !match.palette) match.palette = hexes;
+                    });
+                }
             });
 
             function processSection(matchList, containerId, sectionType, maxButtons) {
@@ -1142,6 +1898,7 @@ function initLiveStreams() {
                                 const btn = document.createElement('button');
                                 btn.className = 'stream-btn';
                                 btn.dataset.id = `${match.id}-${index}`;
+                                btn.dataset.matchId = match.id;
                                 btn.dataset.url = source.embedUrl;
                                 btn.innerText = match.sources.length > 1
                                     ? `${match.title} (${source.quality})`
