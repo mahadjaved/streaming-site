@@ -1,853 +1,770 @@
 <!doctype html>
 <html lang="en">
   <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Live football, cricket and Formula 1 streams, with the fixture list and championship standings alongside." />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0c0d0f" />
+    <title>Live streams</title>
+
     <link rel="icon" type="image/png" href="/favicon-96x96.png" sizes="96x96" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="shortcut icon" href="/favicon.ico" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Live Stream Dashboard</title>
-    <style>
-      @import url('https://fonts.googleapis.com/css2?family=Inter+Tight:ital,wght@0,100..900;1,100..900&family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&family=Space+Grotesk:wght@300..700&display=swap');
 
-      html, body {
-          height: 100%;
-          margin: 0;
-          box-sizing: border-box;
+    <!-- Only the one typeface is loaded; it is a variable font, so width and weight come from one file. -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="preconnect" href="https://strmfree.pk" crossorigin />
+    <link rel="preconnect" href="https://api.jolpi.ca" crossorigin />
+    <link rel="preconnect" href="https://www.thestatsapi.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" />
+
+    <style>
+      :root {
+        --ink: #0c0d0f;
+        --surface: #14161a;
+        --raised: #1d2025;
+        --line: #2a2e35;
+        --line-strong: #3b4049;
+        --paper: #ece9e1;
+        --muted: #8b9199;
+        --faint: #4d535c;
+        --live: #ff5544;
+        --ready: #7fd6a4;
+        --armed: #e9b44c;
       }
+
+      *, *::before, *::after { box-sizing: border-box; }
+
+      html, body { height: 100%; margin: 0; }
 
       body {
-          background: radial-gradient(circle at top center, rgba(206, 245, 238, 0.12) 0%, rgba(206, 245, 238, 0.03) 40%, rgba(10, 10, 10, 0) 70%), #0a0a0a;
-          background-attachment: fixed;
-          font-family: 'Inter', sans-serif;
-          display: flex;
-          flex-direction: column;
+        background: var(--ink);
+        color: var(--paper);
+        font-family: 'Archivo', system-ui, sans-serif;
+        font-size: 15px;
+        line-height: 1.5;
+        -webkit-font-smoothing: antialiased;
+        display: flex;
+        flex-direction: column;
       }
+
+      /* Static, cheap backdrop: a faint top light instead of a fixed-attachment gradient. */
+      body::before {
+        content: '';
+        position: fixed;
+        inset: 0;
+        z-index: -1;
+        pointer-events: none;
+        background: radial-gradient(60% 45% at 50% 0%, rgba(236, 233, 225, 0.045), transparent 70%);
+      }
+
+      button { font: inherit; color: inherit; }
+
+      :focus-visible { outline: 2px solid var(--paper); outline-offset: 2px; }
 
       .main-content {
-          flex: 1 0 auto;
-          max-width: 1300px;
-          width: 100%;
-          margin: 0 auto;
-          box-sizing: border-box;
-          overflow-x: clip;
+        flex: 1 0 auto;
+        width: 100%;
+        max-width: 1360px;
+        margin: 0 auto;
+        overflow-x: clip;
       }
 
-      /* STICKY HIGH-END APPLE BLUR HEADER */
-      .header-section {
-          position: sticky;
-          top: 0;
-          z-index: 100;
-          padding: 30px 40px 0px 40px;
-          height: 120px;
-          display: flex;
-          justify-content: space-between;
-          align-items: flex-start;
-          gap: 20px;
-          box-sizing: border-box;
-          background: transparent;
+      /* ---------- Header ---------- */
+      .site-header {
+        position: sticky;
+        top: 0;
+        z-index: 100;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 18px 24px;
+        background: linear-gradient(to bottom, var(--ink) 70%, rgba(12, 13, 15, 0));
       }
 
-      .header-section .header-text-group,
-      .header-section .widget-toggles {
-          position: relative;
-          z-index: 10;
-      }
-
-      .header-section::before {
-          content: '';
-          position: absolute;
-          inset: 0;
-          height: 140px;
-          z-index: -2;
-          background: linear-gradient(to bottom, rgba(10, 10, 10, 0.7) 0%, rgba(10, 10, 10, 0.2) 60%, rgba(10, 10, 10, 0) 100%);
-          backdrop-filter: blur(5px);
-          -webkit-backdrop-filter: blur(5px);
-          mask-image: linear-gradient(to bottom, black 0%, rgba(0, 0, 0, 1) 20%, rgba(0, 0, 0, 0.7) 45%, rgba(0, 0, 0, 0.3) 70%, transparent 100%);
-          -webkit-mask-image: linear-gradient(to bottom, black 0%, rgba(0, 0, 0, 1) 20%, rgba(0, 0, 0, 0.7) 45%, rgba(0, 0, 0, 0.3) 70%, transparent 100%);
-      }
-
-      .header-section::after {
-          content: '';
-          position: absolute;
-          inset: 0;
-          height: 170px;
-          z-index: -1;
-          backdrop-filter: blur(2px);
-          -webkit-backdrop-filter: blur(2px);
-          mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.5) 30%, rgba(0, 0, 0, 0.15) 70%, transparent 100%);
-          -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.5) 30%, rgba(0, 0, 0, 0.15) 70%, transparent 100%);
-      }
-
-      .header-text-group {
-          display: flex;
-          flex-direction: column;
-          position: relative;
-          z-index: 2;
-      }
-
-      .title-pill {
-          display: inline-flex;
-          align-items: center;
-          background: #111111;
-          padding: 6px 16px;
-          border-radius: 30px;
-          border: 1px solid #222222;
-          width: fit-content;
-          box-sizing: border-box;
-          height: 31px;
-      }
-
-      h2 {
-          color: white;
-          font-size: 14px;
-          font-weight: 700;
-          margin: 0;
-          text-transform: uppercase;
-          letter-spacing: 0.5px;
-          line-height: 1;
-      }
-
-      .font-space-grotesk {
-          font-family: 'Space Grotesk', sans-serif !important;
-          letter-spacing: 0.2px;
-      }
-
-      p.text {
-          color: #737373;
-          margin: 0 0 16px 0;
-          padding-left: 28px;
-          font-size: 14px;
-          grid-column: 1 / -1;
+      .brand {
+        margin: 0;
+        font-size: 22px;
+        font-weight: 800;
+        font-stretch: 75%;
+        letter-spacing: -0.01em;
+        line-height: 1;
       }
 
       .widget-toggles {
-          display: flex;
-          gap: 10px;
-          background: #111111;
-          padding: 4px;
-          border-radius: 30px;
-          border: 1px solid #222222;
-          flex-shrink: 0;
-          box-sizing: border-box;
-          position: relative;
-          z-index: 2;
+        display: inline-flex;
+        gap: 2px;
+        padding: 3px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: var(--surface);
+        flex-shrink: 0;
       }
 
       .toggle-btn {
-          background: transparent;
-          color: #555555;
-          border: none;
-          padding: 4px 14px;
-          border-radius: 20px;
-          font-family: 'Inter', sans-serif;
-          font-size: 11px;
-          font-weight: 700;
-          cursor: pointer;
-          transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-          display: flex;
-          align-items: center;
-          gap: 6px;
-          text-transform: uppercase;
-          letter-spacing: 0.5px;
-          height: 21px;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 14px;
+        border: 0;
+        border-radius: 999px;
+        background: transparent;
+        color: var(--muted);
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background-color 0.2s ease, color 0.2s ease;
       }
 
+      .toggle-btn:hover { color: var(--paper); }
+
       .toggle-btn.active {
-          background: #1a1a1a;
-          color: #ffffff;
-          box-shadow: 0 2px 8px rgba(0,0,0,0.5);
+        background: var(--raised);
+        color: var(--paper);
       }
 
       .toggle-dot {
-          width: 6px;
-          height: 6px;
-          background: #444444;
-          border-radius: 50%;
-          transition: background 0.2s ease;
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--faint);
+        transition: background-color 0.2s ease;
       }
 
-      .toggle-btn.active .toggle-dot {
-          background: #2ed573;
-      }
+      .toggle-btn.active .toggle-dot { background: var(--ready); }
 
+      /* ---------- Layout ---------- */
       .dashboard-container {
-          padding: 0px 15px 40px 15px;
-          display: grid;
-          grid-template-columns: 1fr 400px;
-          gap: 24px;
-          align-items: start;
-          transition: grid-template-columns 0.3s ease;
-          position: relative;
-          z-index: 10;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 360px;
+        gap: 32px;
+        align-items: start;
+        padding: 0 24px 56px;
+        position: relative;
+        z-index: 10;
       }
 
-      .dashboard-container.widgets-disabled {
-          grid-template-columns: 1fr;
+      .dashboard-container.widgets-disabled { grid-template-columns: minmax(0, 1fr); }
+
+      .status-line {
+        grid-column: 1 / -1;
+        margin: 0;
+        color: var(--muted);
+        font-size: 14px;
       }
 
       .media-stack {
-          display: flex;
-          flex-direction: column;
-          gap: 24px;
-          min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+        min-width: 0;
       }
+
+      .player-column { width: 100%; min-width: 0; }
 
       .sidebar-stack {
-          display: flex;
-          flex-direction: column;
-          gap: 24px;
-          min-width: 0;
-          position: sticky;
-          top: 140px; 
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        min-width: 0;
+        position: sticky;
+        top: 96px;
       }
 
-      .sidebar-stack.hidden {
-          display: none;
-      }
+      .sidebar-stack.hidden { display: none; }
 
-      .player-column { width: 100%; }
-
-      /* Base card setup with transition logic for smooth glows */
-      .controls-column {
-          width: 100%;
-          position: relative;
-          z-index: 2;
-          background: #111111;
-          padding: 22px;
-          border-radius: 8px;
-          border: 1px solid #222222;
-          box-sizing: border-box;
-          display: grid;
-          grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-          gap: 24px;
-          transition: box-shadow 0.3s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.3s ease;
-      }
-
-      .controls-column:hover {
-          border-color: rgba(206, 245, 238, 0.25);
-          box-shadow: 0 8px 32px rgba(206, 245, 238, 0.06), 0 0 12px rgba(206, 245, 238, 0.03);
-      }
-
-      /* YouTube-style real-time ambient lighting: two blurred low-res canvas layers
-         projected directly behind the video player, fading cleanly until live frames sync. */
+      /* ---------- Player and ambient light ---------- */
       .ambient-glow-wrapper {
-          position: relative;
-          isolation: isolate;
-          border-radius: 12px;
-          padding: 2px;
-          background: linear-gradient(135deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.01));
+        position: relative;
+        isolation: isolate;
+        animation: frame-in 0.6s ease both;
       }
 
+      /* The glow is drawn by the canvases below; these layers only blur and fade it. */
       .ambient-field-container {
-          position: absolute;
-          top: -20%;
-          bottom: -22%;
-          left: -12%;
-          right: -12%;
-          z-index: -2;
-          pointer-events: none;
-          opacity: 0;
-          filter: blur(56px) saturate(140%);
-          -webkit-mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 54%, rgba(0, 0, 0, 0.72) 72%, rgba(0, 0, 0, 0.22) 88%, transparent 100%);
-          mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 54%, rgba(0, 0, 0, 0.72) 72%, rgba(0, 0, 0, 0.22) 88%, transparent 100%);
-          transition: opacity 0.85s ease;
-          will-change: opacity;
+        position: absolute;
+        inset: -12% -10% -16%;
+        z-index: -2;
+        pointer-events: none;
+        opacity: 0;
+        filter: blur(48px) saturate(150%);
+        -webkit-mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 54%, rgba(0, 0, 0, 0.72) 72%, rgba(0, 0, 0, 0.22) 88%, transparent 100%);
+        mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 54%, rgba(0, 0, 0, 0.72) 72%, rgba(0, 0, 0, 0.22) 88%, transparent 100%);
+        transition: opacity 0.85s ease;
       }
 
       .ambient-rim-container {
-          position: absolute;
-          inset: -6px;
-          z-index: -1;
-          pointer-events: none;
-          border-radius: 16px;
-          overflow: hidden;
-          opacity: 0;
-          filter: blur(14px) saturate(145%);
-          transition: opacity 0.85s ease;
-          will-change: opacity;
+        position: absolute;
+        inset: -4px;
+        z-index: -1;
+        pointer-events: none;
+        border-radius: 14px;
+        overflow: hidden;
+        opacity: 0;
+        filter: blur(12px) saturate(150%);
+        transition: opacity 0.85s ease;
       }
 
       .ambient-canvas {
-          width: 100%;
-          height: 100%;
-          display: block;
+        display: block;
+        width: 100%;
+        height: 100%;
       }
 
-      .ambient-glow-wrapper.ambient-live .ambient-field-container {
-          opacity: 0.82;
-      }
-
-      .ambient-glow-wrapper.ambient-live .ambient-rim-container {
-          opacity: 0.56;
-      }
+      .ambient-glow-wrapper.ambient-live .ambient-field-container { opacity: 0.8; }
+      .ambient-glow-wrapper.ambient-live .ambient-rim-container { opacity: 0.5; }
 
       .video-container {
-          position: relative;
-          z-index: 1;
-          padding-bottom: 56.25%;
-          height: 0;
-          overflow: hidden;
-          background: #111111;
-          border-radius: 10px;
-          box-shadow: 0 12px 44px rgba(0, 0, 0, 0.92);
-      }
-
-      .ambient-bar {
-          position: relative;
-          z-index: 2;
-          margin-top: 14px;
-          padding: 9px 14px;
-          border-radius: 10px;
-          background: rgba(17, 17, 17, 0.74);
-          backdrop-filter: blur(12px);
-          -webkit-backdrop-filter: blur(12px);
-          border: 1px solid rgba(255, 255, 255, 0.08);
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 12px;
-          box-sizing: border-box;
-      }
-
-      .ambient-bar-info {
-          display: flex;
-          align-items: center;
-          gap: 9px;
-          min-width: 0;
-      }
-
-      .ambient-status-dot {
-          width: 8px;
-          height: 8px;
-          border-radius: 50%;
-          background: #444444;
-          flex-shrink: 0;
-          transition: background-color 0.3s ease, box-shadow 0.3s ease;
-      }
-
-      .ambient-bar.state-armed .ambient-status-dot {
-          background: #ffa502;
-          box-shadow: 0 0 8px rgba(255, 165, 2, 0.55);
-      }
-
-      .ambient-bar.state-live .ambient-status-dot {
-          background: var(--ambient-dot-color, #2ed573);
-          box-shadow: 0 0 10px var(--ambient-dot-color, rgba(46, 213, 115, 0.75));
-      }
-
-      .ambient-bar.state-error .ambient-status-dot {
-          background: #ff4757;
-          box-shadow: 0 0 8px rgba(255, 71, 87, 0.55);
-      }
-
-      .ambient-status-text {
-          color: #888888;
-          font-size: 12px;
-          font-weight: 500;
-          line-height: 1.35;
-      }
-
-      .ambient-bar.state-live .ambient-status-text {
-          color: #d4d4d4;
-      }
-
-      .ambient-sync-btn {
-          background: #1a1a1a;
-          color: #d0d0d0;
-          border: 1px solid #2e2e2e;
-          border-radius: 20px;
-          padding: 6px 14px;
-          font-family: 'Inter', sans-serif;
-          font-size: 11px;
-          font-weight: 700;
-          letter-spacing: 0.5px;
-          text-transform: uppercase;
-          cursor: pointer;
-          display: inline-flex;
-          align-items: center;
-          gap: 7px;
-          flex-shrink: 0;
-          transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-      }
-
-      .ambient-sync-btn:hover:not(:disabled) {
-          background: #232323;
-          color: #ffffff;
-          border-color: rgba(206, 245, 238, 0.45);
-      }
-
-      .ambient-sync-btn.active {
-          background: rgba(46, 213, 115, 0.14);
-          color: #ffffff;
-          border-color: rgba(46, 213, 115, 0.45);
-          box-shadow: 0 0 14px rgba(46, 213, 115, 0.16);
-      }
-
-      .ambient-sync-btn:disabled {
-          opacity: 0.45;
-          cursor: not-allowed;
-      }
-
-      @media (max-width: 600px) {
-          .ambient-bar {
-              flex-wrap: wrap;
-              padding: 10px 12px;
-          }
-          .ambient-sync-btn {
-              width: 100%;
-              justify-content: center;
-          }
+        position: relative;
+        z-index: 1;
+        height: 0;
+        padding-bottom: 56.25%;
+        overflow: hidden;
+        background: #000;
+        border-radius: 12px;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
       }
 
       .video-container iframe {
-          position: absolute;
-          top: 0;
-          left: 0;
-          width: 100%;
-          height: 100%;
-          border: none;
-          z-index: 2;
-          border-radius: 10px;
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        border: 0;
+        z-index: 2;
       }
 
       .player-placeholder {
-          position: absolute;
-          top: 0;
-          left: 0;
-          width: 100%;
-          height: 100%;
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          justify-content: center;
-          color: #666666;
-          font-weight: 500;
-          font-size: 16px;
-          text-align: center;
-          padding: 20px;
-          box-sizing: border-box;
-          z-index: 1;
-          letter-spacing: 0.5px;
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        padding: 20px;
+        background: #0b0c0e;
+        color: var(--muted);
+        font-size: 15px;
+        text-align: center;
       }
 
       .player-placeholder svg {
-          width: 44px;
-          height: 44px;
-          margin-bottom: 12px;
-          fill: #444444;
+        width: 40px;
+        height: 40px;
+        fill: var(--faint);
       }
 
-      .sport-section { margin-bottom: 0px; }
+      .ambient-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 2px 2px 0;
+      }
 
-      /* Heading typography updated to use the custom requested color */
+      .ambient-bar-info {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+      }
+
+      .ambient-status-dot {
+        width: 8px;
+        height: 8px;
+        flex-shrink: 0;
+        border-radius: 50%;
+        background: var(--faint);
+        transition: background-color 0.3s ease, box-shadow 0.3s ease;
+      }
+
+      .ambient-bar.state-armed .ambient-status-dot {
+        background: var(--armed);
+        box-shadow: 0 0 8px rgba(233, 180, 76, 0.5);
+      }
+
+      .ambient-bar.state-live .ambient-status-dot {
+        background: var(--ambient-dot-color, var(--ready));
+        box-shadow: 0 0 10px var(--ambient-dot-color, rgba(127, 214, 164, 0.6));
+      }
+
+      .ambient-bar.state-error .ambient-status-dot {
+        background: var(--live);
+        box-shadow: 0 0 8px rgba(255, 85, 68, 0.5);
+      }
+
+      .ambient-status-text {
+        color: var(--muted);
+        font-size: 13px;
+        line-height: 1.35;
+      }
+
+      .ambient-bar.state-live .ambient-status-text { color: var(--paper); }
+
+      .ambient-sync-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        flex-shrink: 0;
+        padding: 7px 14px;
+        border: 1px solid var(--line-strong);
+        border-radius: 999px;
+        background: transparent;
+        color: var(--paper);
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background-color 0.2s ease, border-color 0.2s ease;
+      }
+
+      .ambient-sync-btn:hover:not(:disabled) { background: var(--raised); }
+
+      .ambient-sync-btn.active {
+        border-color: var(--ambient-dot-color, var(--ready));
+      }
+
+      .ambient-sync-btn:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+      }
+
+      /* ---------- Stream selectors ---------- */
+      .controls-column {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+        gap: 28px;
+        padding-top: 24px;
+        border-top: 1px solid var(--line);
+      }
+
+      .sport-section { min-width: 0; }
+
       .control-title {
-          color: #cef5ee;
-          font-size: 11px;
-          margin: 0 0 12px 0;
-          text-transform: uppercase;
-          letter-spacing: 2px;
-          font-weight: 800;
+        margin: 0 0 12px;
+        font-size: 18px;
+        font-weight: 700;
+        font-stretch: 75%;
+        letter-spacing: -0.005em;
       }
 
       .match-track-list {
-          display: flex;
-          flex-direction: column;
-          gap: 8px;
-          margin-bottom: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin-bottom: 10px;
       }
 
       .match-toggle-btn {
-          background: #161616;
-          color: #999999;
-          border: 1px solid #282828;
-          padding: 10px 14px;
-          border-radius: 6px;
-          font-family: 'Inter', sans-serif;
-          font-size: 12px;
-          font-weight: 600;
-          cursor: pointer;
-          transition: all 0.2s ease;
-          display: flex;
-          align-items: center;
-          gap: 8px;
-          text-align: left;
-          width: 100%;
-          box-sizing: border-box;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        width: 100%;
+        padding: 10px 12px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: transparent;
+        color: var(--muted);
+        font-size: 14px;
+        font-weight: 600;
+        text-align: left;
+        cursor: pointer;
+        transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
       }
+
       .match-toggle-btn:hover {
-          background: #222222;
-          color: #ffffff;
-          border-color: #444444;
+        color: var(--paper);
+        border-color: var(--faint);
       }
+
       .match-toggle-btn.active {
-          background: #1f2d3d;
-          color: #70a1ff;
-          border-color: #2e4a70;
+        background: var(--raised);
+        color: var(--paper);
+        border-color: var(--line-strong);
       }
+
       .match-toggle-btn .status-dot {
-          width: 7px;
-          height: 7px;
-          background: #2ed573;
-          border-radius: 50%;
-          display: inline-block;
-          flex-shrink: 0;
+        width: 7px;
+        height: 7px;
+        flex-shrink: 0;
+        border-radius: 50%;
+        background: var(--live);
       }
 
       .sliding-panel {
-          max-height: 0;
-          overflow: hidden;
-          transition: max-height 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        max-height: 0;
+        overflow: hidden;
+        transition: max-height 0.4s cubic-bezier(0.4, 0, 0.2, 1);
       }
+
       .sliding-panel.expanded { max-height: 320px; }
 
       .button-group {
-          display: flex;
-          flex-direction: column;
-          gap: 8px;
-          padding: 4px 0 12px 0;
-      }
-
-      .stream-btn {
-          background: #1a1a1a;
-          color: #aaaaaa;
-          border: 1px solid #333333;
-          padding: 10px 14px;
-          border-radius: 6px;
-          cursor: pointer;
-          font-weight: 600;
-          font-size: 13px;
-          transition: all 0.2s ease-in-out;
-          width: 100%;
-          box-sizing: border-box;
-          text-align: center;
-      }
-
-      .stream-btn:disabled {
-          background: #161616 !important;
-          color: #444444 !important;
-          border-color: #222222 !important;
-          cursor: not-allowed;
-          box-shadow: none !important;
-      }
-
-      .stream-btn:hover:not(:disabled) {
-          background: #262626;
-          color: #ffffff;
-          border-color: #666666;
-      }
-
-      .stream-btn.active {
-          background: #536878;
-          color: #ffffff;
-          border-color: #536878;
-          box-shadow: 0 0 12px rgba(167, 196, 188, 0.4);
-      }
-
-      /* Sidebar widgets setup with transition logic for smooth glows */
-      .wc-card {
-          background: #111111;
-          border: 1px solid #222222;
-          border-radius: 12px;
-          padding: 24px;
-          box-sizing: border-box;
-          display: flex;
-          flex-direction: column;
-          max-height: 480px;
-          transition: box-shadow 0.3s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.3s ease, transform 0.3s ease, opacity 0.3s ease;
-      }
-
-      .wc-card:hover {
-          border-color: rgba(206, 245, 238, 0.25);
-          box-shadow: 0 8px 32px rgba(206, 245, 238, 0.06), 0 0 12px rgba(206, 245, 238, 0.03);
-      }
-
-      .wc-header-inline {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          border-bottom: 1px solid #222222;
-          padding-bottom: 14px;
-          margin-bottom: 20px;
-          flex-shrink: 0;
-      }
-
-      .wc-title-main {
-          font-size: 15px;
-          font-weight: 700;
-          color: #ffffff;
-          display: flex;
-          align-items: center;
-          gap: 8px;
-      }
-
-      .wc-live-badge {
-          background: #ff4757;
-          color: white;
-          font-size: 10px;
-          font-weight: 800;
-          padding: 3px 8px;
-          border-radius: 4px;
-          text-transform: uppercase;
-          letter-spacing: 1px;
-      }
-
-      .wc-grid-layout {
-          display: flex;
-          flex-direction: column;
-          gap: 20px;
-          flex: 1;
-          min-height: 0;
-      }
-
-      .wc-next-match-box {
-          background: #161616;
-          border: 1px solid rgba(112, 161, 255, 0.2);
-          border-radius: 8px;
-          padding: 20px;
-          display: flex;
-          flex-direction: column;
-          justify-content: center;
-          text-align: left;
-          flex-shrink: 0;
-      }
-
-      .wc-label-mini {
-          color: #70a1ff;
-          font-size: 10px;
-          font-weight: 800;
-          text-transform: uppercase;
-          letter-spacing: 1.5px;
-          margin-bottom: 8px;
-      }
-
-      .wc-teams-display {
-          color: #ffffff;
-          font-size: 16px;
-          font-weight: 700;
-          margin-bottom: 6px;
-      }
-
-      .wc-time-display { color: #aaaaaa; font-size: 12px; }
-
-      .wc-schedule-scroll {
-          display: flex;
-          flex-direction: column;
-          gap: 10px;
-          flex: 1;
-          overflow-y: auto;
-          padding-right: 5px;
-          min-height: 0;
-      }
-
-      .wc-schedule-scroll::-webkit-scrollbar { width: 5px; }
-      .wc-schedule-scroll::-webkit-scrollbar-track { background: #111111; }
-      .wc-schedule-scroll::-webkit-scrollbar-thumb { background: #252525; border-radius: 4px; }
-
-      .wc-schedule-row {
-          background: #161616;
-          border: 1px solid #222222;
-          border-radius: 6px;
-          padding: 12px 16px;
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          font-size: 13px;
-          gap: 10px;
-      }
-
-      .wc-row-teams { color: #dddddd; font-weight: 600; }
-
-      .wc-row-meta {
-          color: #666666;
-          text-align: right;
-          font-size: 12px;
-          flex-shrink: 0;
-      }
-
-      .footer-ad-notice {
-          flex-shrink: 0;
-          background: #0d0d0d;
-          border-top: 1px solid #161616;
-          width: 100%;
-          text-align: center;
-          padding: 20px 0;
-          box-sizing: border-box;
-      }
-
-      .footer-ad-notice p {
-          color: #555555;
-          font-size: 13px;
-          margin: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding: 4px 0 12px;
       }
 
       .no-matches-msg {
-          color: #555555;
-          font-size: 13px;
-          font-style: italic;
-          padding: 5px 0;
+        color: var(--muted);
+        font-size: 13px;
+        padding: 4px 0;
+      }
+
+      .stream-btn {
+        width: 100%;
+        padding: 10px 12px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: transparent;
+        color: var(--paper);
+        font-size: 13px;
+        font-weight: 600;
+        text-align: left;
+        cursor: pointer;
+        transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+      }
+
+      .stream-btn:hover:not(:disabled) {
+        background: var(--raised);
+        border-color: var(--faint);
+      }
+
+      /* The selected source inverts, so the active choice is readable at a glance. */
+      .stream-btn.active {
+        background: var(--paper);
+        color: var(--ink);
+        border-color: var(--paper);
+      }
+
+      .stream-btn:disabled {
+        background: transparent;
+        color: var(--faint);
+        border-color: var(--line);
+        cursor: not-allowed;
+      }
+
+      /* ---------- Sidebar widgets ---------- */
+      .wc-card {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        max-height: 520px;
+        padding: 20px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: var(--surface);
+      }
+
+      .wc-header-inline {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 16px;
+        flex-shrink: 0;
+      }
+
+      .wc-title-main {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 0;
+        font-size: 17px;
+        font-weight: 700;
+        font-stretch: 75%;
+      }
+
+      .wc-live-badge {
+        flex-shrink: 0;
+        padding: 3px 9px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        color: var(--muted);
+        font-size: 12px;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+
+      .wc-grid-layout {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        flex: 1;
+        min-height: 0;
+      }
+
+      .wc-next-match-box {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        flex-shrink: 0;
+        padding: 16px;
+        border-radius: 10px;
+        background: var(--raised);
+      }
+
+      .wc-label-mini {
+        margin-bottom: 6px;
+        color: var(--muted);
+        font-size: 12px;
+        font-weight: 600;
+      }
+
+      .wc-label-mini.accent { color: var(--live); }
+
+      .wc-teams-display {
+        margin-bottom: 4px;
+        font-size: 20px;
+        font-weight: 700;
+        font-stretch: 80%;
+        line-height: 1.2;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .wc-time-display {
+        color: var(--muted);
+        font-size: 13px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .wc-schedule-scroll {
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        scrollbar-width: thin;
+        scrollbar-color: var(--line) transparent;
+      }
+
+      .wc-schedule-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 11px 4px 11px 12px;
+        border-bottom: 1px solid var(--line);
+        font-size: 14px;
+      }
+
+      .wc-schedule-row:last-child { border-bottom: 0; }
+
+      .wc-row-teams {
+        color: var(--paper);
+        font-weight: 600;
+      }
+
+      .wc-row-meta {
+        flex-shrink: 0;
+        color: var(--muted);
+        font-size: 13px;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* ---------- Footer ---------- */
+      .footer-ad-notice {
+        flex-shrink: 0;
+        border-top: 1px solid var(--line);
+      }
+
+      .footer-ad-notice p {
+        max-width: 1360px;
+        margin: 0 auto;
+        padding: 20px 24px;
+        color: var(--muted);
+        font-size: 13px;
+      }
+
+      /* ---------- Motion ---------- */
+      @keyframes frame-in {
+        from { opacity: 0; }
+        to { opacity: 1; }
       }
 
       @media (max-width: 990px) {
-          .header-section { position: relative; flex-direction: column; gap: 16px; align-items: flex-start; padding: 20px; height: auto; }
-          .header-section::before, .header-section::after { display: none; }
-          .title-pill { height: auto; }
-          .sidebar-stack { position: relative; top: 0; width: 100%; }
-          .dashboard-container { grid-template-columns: 1fr; gap: 24px; padding-top: 20px; }
-          .wc-card { max-height: none; }
-          .wc-schedule-scroll { max-height: 400px; }
-          p.text { padding-left: 4px; margin-bottom: 0; }
+        .site-header {
+          position: relative;
+          flex-direction: column;
+          align-items: flex-start;
+          padding: 16px;
+          background: none;
+        }
+        .dashboard-container {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 24px;
+          padding: 0 16px 40px;
+        }
+        .sidebar-stack { position: static; }
+        .wc-card { max-height: none; }
+        .wc-schedule-scroll { max-height: 360px; }
+        .footer-ad-notice p { padding: 20px 16px; }
+      }
+
+      @media (max-width: 600px) {
+        .ambient-bar { flex-wrap: wrap; }
+        .ambient-sync-btn { width: 100%; justify-content: center; }
+        .controls-column { grid-template-columns: minmax(0, 1fr); }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after {
+          animation: none !important;
+          transition: none !important;
+        }
       }
     </style>
   </head>
   <body>
 
     <div class="main-content">
-        <div class="header-section">
-            <div class="header-text-group">
-                <div class="title-pill">
-                    <h2 class="font-space-grotesk">Live Streaming Dashboard</h2>
-                </div>
-            </div>
-            
-            <div class="widget-toggles">
-                <button id="toggle-fifa-btn" class="toggle-btn active" onclick="toggleDashboardWidget('fifa-widget', this)">
-                    <span class="toggle-dot"></span> FIFA Fixtures
-                </button>
-                <button id="toggle-f1-btn" class="toggle-btn active" onclick="toggleDashboardWidget('f1-widget', this)">
-                    <span class="toggle-dot"></span> F1 Standings
-                </button>
-            </div>
+      <header class="site-header">
+        <h1 class="brand">Live streams</h1>
+        <div class="widget-toggles">
+          <button id="toggle-fifa-btn" class="toggle-btn active" onclick="toggleDashboardWidget('fifa-widget', this)">
+            <span class="toggle-dot" aria-hidden="true"></span>FIFA fixtures
+          </button>
+          <button id="toggle-f1-btn" class="toggle-btn active" onclick="toggleDashboardWidget('f1-widget', this)">
+            <span class="toggle-dot" aria-hidden="true"></span>F1 standings
+          </button>
         </div>
-        
-        <div class="dashboard-container" id="dashboard-layout">
-            <p class="text" id="match-status-text">Checking for active matches...</p>
+      </header>
 
-            <div class="media-stack">
-                <div class="player-column">
-                    <div id="glow-wrapper" class="ambient-glow-wrapper">
-                        <div class="ambient-field-container" aria-hidden="true">
-                            <canvas id="ambient-canvas-field" class="ambient-canvas" width="128" height="72"></canvas>
-                        </div>
-                        <div class="ambient-rim-container" aria-hidden="true">
-                            <canvas id="ambient-canvas-rim" class="ambient-canvas" width="128" height="72"></canvas>
-                        </div>
-                        <div id="player-frame-container" class="video-container">
-                            <div class="player-placeholder">
-                                <svg viewBox="0 0 24 24">
-                                    <path d="M21 6H3c-1.1 0-2 .9-2 2v8c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm0 10H3V8h18v8zM10 9.27L16 12l-6 2.73V9.27z"/>
-                                </svg>
-                                <span>No active matches, come back later!</span>
-                            </div>
-                            <iframe id="live-stream" scrolling="no" frameborder="0" allowfullscreen="true" webkitallowfullscreen="true" mozallowfullscreen="true" src="about:blank"></iframe>
-                        </div>
-                    </div>
-                    <div class="ambient-bar" id="ambient-bar">
-                        <div class="ambient-bar-info">
-                            <span id="ambient-status-dot" class="ambient-status-dot"></span>
-                            <span id="ambient-status-text" class="ambient-status-text">Ambient lighting off — click to sync live stream colors</span>
-                        </div>
-                        <button id="ambient-sync-btn" class="ambient-sync-btn" type="button" aria-pressed="false" onclick="toggleAmbientMode()">
-                            <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true">
-                                <path d="M12 2.5l1.9 4.6 4.6 1.9-4.6 1.9L12 15.5l-1.9-4.6L5.5 9l4.6-1.9L12 2.5zm6.5 11.5l1.1 2.4 2.4 1.1-2.4 1.1-1.1 2.4-1.1-2.4-2.4-1.1 2.4-1.1 1.1-2.4zM5.5 14.5l.9 2 2 .9-2 .9-.9 2-.9-2-2-.9 2-.9.9-2z"/>
-                            </svg>
-                            <span id="ambient-sync-label">Ambient Mode</span>
-                        </button>
-                    </div>
+      <div class="dashboard-container" id="dashboard-layout">
+        <p class="status-line" id="match-status-text">Checking for live matches...</p>
+
+        <div class="media-stack">
+          <div class="player-column">
+            <div id="glow-wrapper" class="ambient-glow-wrapper">
+              <div class="ambient-field-container" aria-hidden="true">
+                <canvas id="ambient-canvas-field" class="ambient-canvas" width="128" height="72"></canvas>
+              </div>
+              <div class="ambient-rim-container" aria-hidden="true">
+                <canvas id="ambient-canvas-rim" class="ambient-canvas" width="128" height="72"></canvas>
+              </div>
+              <div id="player-frame-container" class="video-container">
+                <div class="player-placeholder">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M21 6H3c-1.1 0-2 .9-2 2v8c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm0 10H3V8h18v8zM10 9.27L16 12l-6 2.73V9.27z"/>
+                  </svg>
+                  <span>No live match right now. Check back soon.</span>
                 </div>
-
-                <div class="controls-column">
-                    <div class="sport-section">
-                        <p class="control-title">Football Streams</p>
-                        <div id="football-matches-container" class="match-track-list">
-                            <div class="no-matches-msg">No active matches detected.</div>
-                        </div>
-                        <div id="football-panel" class="sliding-panel">
-                            <div class="button-group">
-                                <button id="football-1" class="stream-btn" disabled onclick="switchStream(this.dataset.url, this, 'football')">Stream 1 (FHD)</button>
-                                <button id="football-2" class="stream-btn" disabled onclick="switchStream(this.dataset.url, this, 'football')">Stream 2 (FHD)</button>
-                                <button id="football-3" class="stream-btn" disabled onclick="switchStream(this.dataset.url, this, 'football')">Stream 3 (Backup 1)</button>
-                                <button id="football-4" class="stream-btn" disabled onclick="switchStream(this.dataset.url, this, 'football')">Stream 4 (Backup 2)</button>
-                                <button id="football-5" class="stream-btn" disabled onclick="switchStream(this.dataset.url, this, 'football')">Stream 5 (Low Quality)</button>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="sport-section">
-                        <p class="control-title">Grand Prix Streams</p>
-                        <div id="f1-container" class="button-group">
-                            <div class="no-matches-msg">No active races detected.</div>
-                        </div>
-                    </div>
-
-                    <div class="sport-section">
-                        <p class="control-title">Cricket Streams</p>
-                        <div id="cricket-matches-container" class="match-track-list">
-                            <div class="no-matches-msg">No active cricket matches detected.</div>
-                        </div>
-                        <div id="cricket-panel" class="sliding-panel">
-                            <div class="button-group">
-                                <button id="cricket-1" class="stream-btn" disabled onclick="switchStream(this.dataset.url, this, 'cricket')">Stream 1 (HD)</button>
-                                <button id="cricket-2" class="stream-btn" disabled onclick="switchStream(this.dataset.url, this, 'cricket')">Stream 2 (Backup)</button>
-                                <button id="cricket-3" class="stream-btn" disabled onclick="switchStream(this.dataset.url, this, 'cricket')">Stream 3 (Low Quality)</button>
-                            </div>
-                        </div>
-                    </div>
-                </div>
+                <iframe id="live-stream" scrolling="no" frameborder="0" allowfullscreen="true" webkitallowfullscreen="true" mozallowfullscreen="true" src="about:blank" title="Live stream"></iframe>
+              </div>
             </div>
 
-            <div class="sidebar-stack" id="sidebar-container">
-                <div class="wc-card" id="fifa-widget">
-                    <div class="wc-header-inline">
-                        <div class="wc-title-main font-space-grotesk">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="#70a1ff"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L11 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/></svg>
-                            FIFA World Cup 2026 Schedule
-                        </div>
-                        <div class="wc-live-badge">Live Matches Schedule</div>
-                    </div>
-                    
-                    <div class="wc-grid-layout">
-                        <div class="wc-next-match-box" id="wc-next-hook">
-                            <div class="wc-label-mini">Loading Schedule...</div>
-                            <div class="wc-teams-display">Loading World Cup matches...</div>
-                            <div class="wc-time-display">Please wait...</div>
-                        </div>
-                        <div class="wc-schedule-scroll" id="wc-scroll-hook">
-                            <div class="wc-schedule-row"><span class="wc-row-teams">Fetching future match arrays...</span></div>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="wc-card" id="f1-widget">
-                    <div class="wc-header-inline">
-                        <div class="wc-title-main font-space-grotesk">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="#ff4757"><path d="M21 12l-3-3H6L3 12l3 3h12l3-3zM2 12c0-4.41 3.59-8 8-8h4c4.41 0 8 3.59 8 8s-3.59 8-8 8h-4c-4.41 0-8-3.59-8-8z"/></svg>
-                            F1 World Drivers' Championship
-                        </div>
-                        <div class="wc-live-badge" style="background: #2ed573;">2026 Season</div>
-                    </div>
-                    
-                    <div class="wc-grid-layout">
-                        <div class="wc-next-match-box" id="f1-leader-hook" style="border-color: rgba(255, 71, 87, 0.2);">
-                            <div class="wc-label-mini" style="color: #ff4757;">Championship Leader</div>
-                            <div class="wc-teams-display" id="f1-leader-name">Loading Standings...</div>
-                            <div class="wc-time-display" id="f1-leader-team">Connecting to network...</div>
-                        </div>
-                        <div class="wc-schedule-scroll" id="f1-board-hook">
-                            <div class="wc-schedule-row"><span class="wc-row-teams">Fetching current standings...</span></div>
-                        </div>
-                    </div>
-                </div>
+            <div class="ambient-bar" id="ambient-bar">
+              <div class="ambient-bar-info">
+                <span id="ambient-status-dot" class="ambient-status-dot" aria-hidden="true"></span>
+                <span id="ambient-status-text" class="ambient-status-text">Ambient lighting off. Turn it on to pick up colors from the stream.</span>
+              </div>
+              <button id="ambient-sync-btn" class="ambient-sync-btn" type="button" aria-pressed="false" onclick="toggleAmbientMode()">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true">
+                  <path d="M12 2.5l1.9 4.6 4.6 1.9-4.6 1.9L12 15.5l-1.9-4.6L5.5 9l4.6-1.9L12 2.5zm6.5 11.5l1.1 2.4 2.4 1.1-2.4 1.1-1.1 2.4-1.1-2.4-2.4-1.1 2.4-1.1 1.1-2.4zM5.5 14.5l.9 2 2 .9-2 .9-.9 2-.9-2-2-.9 2-.9.9-2z"/>
+                </svg>
+                <span id="ambient-sync-label">Ambient mode</span>
+              </button>
             </div>
+          </div>
+
+          <div class="controls-column">
+            <section class="sport-section">
+              <h2 class="control-title">Football</h2>
+              <div id="football-matches-container" class="match-track-list">
+                <div class="no-matches-msg">No active matches detected.</div>
+              </div>
+              <div id="football-panel" class="sliding-panel">
+                <div class="button-group">
+                  <button id="football-1" class="stream-btn" disabled onclick="switchStream(this.dataset.url, this, 'football')">Stream 1 (FHD)</button>
+                  <button id="football-2" class="stream-btn" disabled onclick="switchStream(this.dataset.url, this, 'football')">Stream 2 (FHD)</button>
+                  <button id="football-3" class="stream-btn" disabled onclick="switchStream(this.dataset.url, this, 'football')">Stream 3 (Backup 1)</button>
+                  <button id="football-4" class="stream-btn" disabled onclick="switchStream(this.dataset.url, this, 'football')">Stream 4 (Backup 2)</button>
+                  <button id="football-5" class="stream-btn" disabled onclick="switchStream(this.dataset.url, this, 'football')">Stream 5 (Low quality)</button>
+                </div>
+              </div>
+            </section>
+
+            <section class="sport-section">
+              <h2 class="control-title">Formula 1</h2>
+              <div id="f1-container" class="button-group">
+                <div class="no-matches-msg">No active races detected.</div>
+              </div>
+            </section>
+
+            <section class="sport-section">
+              <h2 class="control-title">Cricket</h2>
+              <div id="cricket-matches-container" class="match-track-list">
+                <div class="no-matches-msg">No active cricket matches detected.</div>
+              </div>
+              <div id="cricket-panel" class="sliding-panel">
+                <div class="button-group">
+                  <button id="cricket-1" class="stream-btn" disabled onclick="switchStream(this.dataset.url, this, 'cricket')">Stream 1 (HD)</button>
+                  <button id="cricket-2" class="stream-btn" disabled onclick="switchStream(this.dataset.url, this, 'cricket')">Stream 2 (Backup)</button>
+                  <button id="cricket-3" class="stream-btn" disabled onclick="switchStream(this.dataset.url, this, 'cricket')">Stream 3 (Low quality)</button>
+                </div>
+              </div>
+            </section>
+          </div>
         </div>
-    </div>
-    
-    <div class="footer-ad-notice">
-        <p>For a complete ad-blocking experience, we recommend using Firefox and uBlock Origin add-on.</p>
+
+        <aside class="sidebar-stack" id="sidebar-container">
+          <section class="wc-card" id="fifa-widget">
+            <div class="wc-header-inline">
+              <h2 class="wc-title-main">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="#8b9199" aria-hidden="true"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L11 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/></svg>
+                FIFA World Cup 2026
+              </h2>
+              <span class="wc-live-badge">Schedule</span>
+            </div>
+
+            <div class="wc-grid-layout">
+              <div class="wc-next-match-box" id="wc-next-hook">
+                <div class="wc-label-mini">Loading schedule</div>
+                <div class="wc-teams-display">Fetching fixtures</div>
+                <div class="wc-time-display">This usually takes a moment.</div>
+              </div>
+              <div class="wc-schedule-scroll" id="wc-scroll-hook">
+                <div class="wc-schedule-row"><span class="wc-row-teams">Loading upcoming matches</span></div>
+              </div>
+            </div>
+          </section>
+
+          <section class="wc-card" id="f1-widget">
+            <div class="wc-header-inline">
+              <h2 class="wc-title-main">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="#ff5544" aria-hidden="true"><path d="M21 12l-3-3H6L3 12l3 3h12l3-3zM2 12c0-4.41 3.59-8 8-8h4c4.41 0 8 3.59 8 8s-3.59 8-8 8h-4c-4.41 0-8-3.59-8-8z"/></svg>
+                Drivers' championship
+              </h2>
+              <span class="wc-live-badge">2026 season</span>
+            </div>
+
+            <div class="wc-grid-layout">
+              <div class="wc-next-match-box" id="f1-leader-hook">
+                <div class="wc-label-mini accent">Championship leader</div>
+                <div class="wc-teams-display" id="f1-leader-name">Loading standings...</div>
+                <div class="wc-time-display" id="f1-leader-team">Connecting to network...</div>
+              </div>
+              <div class="wc-schedule-scroll" id="f1-board-hook">
+                <div class="wc-schedule-row"><span class="wc-row-teams">Fetching current standings...</span></div>
+              </div>
+            </div>
+          </section>
+        </aside>
+      </div>
     </div>
 
+    <footer class="footer-ad-notice">
+      <p>For a complete ad-blocking experience, we recommend using Firefox and uBlock Origin add-on.</p>
+    </footer>
     <script>
         // ------------------------------------------------------------------
         // Stream provider: StreamFree (https://strmfree.pk/api)
@@ -918,6 +835,7 @@
             smallImageData: null,
             targetBuffer: new Float32Array(AMBIENT_PIXEL_COUNT * 3),
             accumBuffer: new Float32Array(AMBIENT_PIXEL_COUNT * 3),
+            renderedBuffer: new Float32Array(AMBIENT_PIXEL_COUNT * 3),
             statusMode: 'off',
             statusTimer: null,
             clearTimer: null
@@ -1134,8 +1052,21 @@
 
         function renderAmbientCanvases() {
             ensureSamplingCanvases();
-            const { smallCanvas, smallCtx, smallImageData, accumBuffer } = ambientState;
+            const { smallCanvas, smallCtx, smallImageData, accumBuffer, renderedBuffer } = ambientState;
             if (!smallCanvas || !smallCtx || !smallImageData) return;
+
+            // Skip the blur-heavy repaint when the smoothed colors have not visibly moved.
+            // This is most of the time once a static scene settles.
+            let maxDelta = 0;
+            for (let i = 0; i < accumBuffer.length; i++) {
+                const delta = Math.abs(accumBuffer[i] - renderedBuffer[i]);
+                if (delta > maxDelta) maxDelta = delta;
+            }
+            if (ambientState.frameCounter > 0 && maxDelta < 0.5) {
+                ambientState.frameCounter++;
+                return;
+            }
+            renderedBuffer.set(accumBuffer);
 
             const data = smallImageData.data;
             for (let i = 0, p = 0; i < AMBIENT_PIXEL_COUNT; i++, p += 3) {
@@ -1281,7 +1212,7 @@
                 ambientState.targetBuffer.fill(0);
                 syncAmbientLiveState();
                 if (ambientState.statusMode !== 'armed') {
-                    setAmbientUiState('armed', 'Ambient sync ready — waiting for active stream');
+                    setAmbientUiState('armed', 'Ambient sync is ready. Waiting for a live stream.');
                 }
             } else if (now - ambientState.lastSampleAt >= AMBIENT_SAMPLE_INTERVAL_MS) {
                 ambientState.lastSampleAt = now;
@@ -1306,7 +1237,7 @@
             ambientState.rafId = requestAnimationFrame(ambientLoop);
         }
 
-        function stopAmbientCapture(mode = 'off', message = 'Ambient lighting off — click to sync live stream colors') {
+        function stopAmbientCapture(mode = 'off', message = 'Ambient lighting is off. Turn it on to pick up colors from the stream.') {
             if (ambientState.rafId) {
                 cancelAnimationFrame(ambientState.rafId);
                 ambientState.rafId = null;
@@ -1352,7 +1283,7 @@
             if (mode === 'error') {
                 ambientState.statusTimer = setTimeout(() => {
                     if (!ambientState.active && !ambientState.requesting) {
-                        setAmbientUiState('off', 'Ambient lighting off — click to sync live stream colors');
+                        setAmbientUiState('off', 'Ambient lighting is off. Turn it on to pick up colors from the stream.');
                     }
                 }, 5000);
             }
@@ -1386,14 +1317,14 @@
                 ambientState.requesting = false;
                 const policyBlocked = err && /permissions?\s*policy/i.test(err.message || '');
                 if (policyBlocked) {
-                    setAmbientUiState('error', 'Tab capture is blocked inside embedded frames — open in a full tab');
+                    setAmbientUiState('error', 'Tab capture is blocked inside embedded frames. Open the dashboard in a full tab.');
                     return;
                 }
                 const cancelled = err && (err.name === 'NotAllowedError' || err.name === 'AbortError');
                 setAmbientUiState(
                     cancelled ? 'off' : 'error',
                     cancelled
-                        ? 'Ambient sync cancelled — click Ambient Mode to try again'
+                        ? 'Ambient sync was cancelled. Press Ambient mode to try again.'
                         : 'Could not start tab capture for ambient lighting'
                 );
                 return;
@@ -1477,7 +1408,7 @@
             setAmbientUiState(
                 'armed',
                 isPlayerIdle()
-                    ? 'Ambient sync ready — waiting for active stream'
+                    ? 'Ambient sync is ready. Waiting for a live stream.'
                     : 'Syncing live stream colors...'
             );
 
@@ -1487,7 +1418,7 @@
         function toggleAmbientMode() {
             if (ambientState.requesting) return;
             if (ambientState.active) {
-                stopAmbientCapture('off', 'Ambient lighting off — click to sync live stream colors');
+                stopAmbientCapture('off', 'Ambient lighting is off. Turn it on to pick up colors from the stream.');
             } else {
                 return enableAmbientCapture();
             }
@@ -1511,7 +1442,7 @@
                 if (btn) btn.disabled = true;
                 setAmbientUiState('off', 'Live tab color sync requires desktop Chrome/Edge over HTTPS');
             } else {
-                setAmbientUiState('off', 'Ambient lighting off — click to sync live stream colors');
+                setAmbientUiState('off', 'Ambient lighting is off. Turn it on to pick up colors from the stream.');
             }
 
             document.addEventListener('visibilitychange', () => {
@@ -1982,7 +1913,7 @@ function initLiveStreams() {
                             nextHook.innerHTML = `
                                 <div class="wc-label-mini">Up Next</div>
                                 <div class="wc-teams-display">${nextMatch.homeTeam} vs ${nextMatch.awayTeam}</div>
-                                <div class="wc-time-display">${localDateStr} • ${localTimeStr} (${nextMatch.stage.replace('-', ' ')})</div>
+                                <div class="wc-time-display">${localDateStr}, ${localTimeStr} · ${nextMatch.stage.replace('-', ' ')}</div>
                             `;
                         }
 
@@ -1998,7 +1929,7 @@ function initLiveStreams() {
                                     row.className = 'wc-schedule-row';
                                     row.innerHTML = `
                                         <span class="wc-row-teams">${match.homeTeam} vs ${match.awayTeam}</span>
-                                        <span class="wc-row-meta">${rowDate} • ${rowTime}</span>
+                                        <span class="wc-row-meta">${rowDate}, ${rowTime}</span>
                                     `;
                                     scrollHook.appendChild(row);
                                 });
@@ -2071,7 +2002,7 @@ function initLiveStreams() {
                     leaderHook.innerHTML = `P1. ${leaderDriver.givenName} ${leaderDriver.familyName} <span style="color: ${leaderColor}; font-size:12px;">[${leaderDriver.code || 'DRV'}]</span>`;
                 }
                 if (leaderTeamHook) {
-                    leaderTeamHook.innerHTML = `${leaderConstructors.name} — ${leaderData.points} Points Total`;
+                    leaderTeamHook.innerHTML = `${leaderConstructors.name}, ${leaderData.points} points`;
                 }
 
                 if (boardHook) {
